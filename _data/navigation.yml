@@ -3,7 +3,6 @@ header:
     url: /archive.html
   - title: About
     url: /about.html
-
 math:
   - title: 공학수학
     children:
@@ -11,6 +10,8 @@ math:
         url: /2026/12/25/separation-of-variables.html
       - title: 완전미분방정식
         url: /
+      - title: 테스트
+        url: /2026/12/25/post-1798180412497.html
   - title: 선형대수
     children:
       - title: 행렬과 선형변환
