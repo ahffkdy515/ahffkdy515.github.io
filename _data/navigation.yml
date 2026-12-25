@@ -7,7 +7,7 @@ header:
 math:
   - title: 공학수학
     children:
-      - title: 변수분리
+      - title: 변수분리를 눈으로 보기
         url: /2026/12/25/separation-of-variables.html
       - title: 완전미분방정식
         url: /
