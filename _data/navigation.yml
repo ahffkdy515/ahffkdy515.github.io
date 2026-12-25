@@ -5,9 +5,15 @@ header:
     url: /about.html
 
 math:
-  - title: 수학 노트
+  - title: 공학수학
     children:
-      - title: 홈
+      - title: 변수분리
         url: /
-      - title: 글 모음
-        url: /archive.html
+      - title: 완전미분방정식
+        url: /
+  - title: 선형대수
+    children:
+      - title: 행렬과 선형변환
+        url: /
+      - title: 특이값 분해(SVD)
+        url: /
