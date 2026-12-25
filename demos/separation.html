@@ -1,41 +1,67 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>dy/dx = xy 시뮬레이터</title>
+<title>변수분리 시뮬레이터</title>
 <style>
-:root{--t:#1b1b1b;--s:#666;--b:#fff}
-body{margin:0;padding:12px;background:var(--b);color:var(--t);font:14px/1.5 system-ui,sans-serif}
-label{display:flex;gap:10px;align-items:center}input{flex:1}span{min-width:36px}
-svg text{fill:var(--t);font-size:12px}svg .th{font-size:14px;font-weight:600}
+body{margin:0;padding:12px;background:#fff;color:#1b1b1b;font:14px/1.7 system-ui,sans-serif}
+label{display:flex;gap:10px;align-items:center}label input{flex:1}label span{min-width:36px}
+.eq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:17px;margin-bottom:8px}.eq input{width:90px;font:inherit;padding:4px;text-align:center}
+svg text{font-size:12px;fill:#1b1b1b}svg .th{font-size:14px;font-weight:600}
+.sum{overflow-x:auto;white-space:nowrap}
 </style></head><body>
+<div class="eq">좌변 <input id="f" value="x" aria-label="좌변 f(x)"> dx = 우변 <input id="g" value="1/y" aria-label="우변 g(y)"> dy</div>
 <label>단위 dx<input type="range" id="h" min="0" max="5" value="2"><span id="hv"></span></label>
 <label>x<input type="range" id="s" min="0" max="2" step="0.01" value="1"><span id="xv"></span></label>
 <p id="o" aria-live="polite"></p>
-<div style="overflow-x:auto"><svg id="g" width="100%" viewBox="0 0 890 480" style="min-width:640px" role="img" aria-label="x쪽 막대, y쪽 막대, ln y 그래프, y 그래프"></svg></div>
+<div style="overflow-x:auto"><svg id="g4" width="100%" viewBox="0 0 900 420" style="min-width:640px" role="img" aria-label="네 개의 그래프"></svg></div>
+<div id="sum" class="sum"></div>
 <script>
-const H=[0.5,0.2,0.1,0.05,0.02,0.01],$=i=>document.getElementById(i),id=v=>v;
-function P(ox,u){return {X:v=>ox+v*u,Y:v=>450-v*u}}
-const tx=(x,y,t,a='middle',c='')=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
-function frame(p,title,xl,yl,xm,ym){const x0=p.X(0),y0=p.Y(0),xe=p.X(xm)+12,ye=p.Y(ym)-12;
-let h=tx(x0-14,18,title,'start','th')+`<path d="M${x0} ${ye}V${y0}H${xe}M${x0-5} ${ye+8}L${x0} ${ye}L${x0+5} ${ye+8}M${xe-8} ${y0-5}L${xe} ${y0}L${xe-8} ${y0+5}" fill="none" stroke="var(--t)" stroke-width="1.5"/>`+tx(x0,ye-8,yl,'middle','th');
-h+=xl==='frac'?tx(xe+18,y0-4,'x²')+`<path d="M${xe+8} ${y0+1}h20" stroke="var(--t)"/>`+tx(xe+18,y0+15,'2'):tx(xe+8,y0+5,xl,'start','th');
-const st=xm>4?2:xl==='frac'?0.5:1,sy=xl==='frac'?0.5:1;
-for(let v=st;v<=xm+0.01;v+=st)h+=tx(p.X(v),466,v);
-for(let v=sy;v<=ym+0.01;v+=sy)h+=tx(x0-7,p.Y(v)+4,v,'end');
-return h+tx(x0,466,0)}
-function curve(p,f,a,b,c){let d='';for(let i=0;i<=100;i++){const v=a+(b-a)*i/100;d+=(i?'L':'M')+p.X(v)+' '+p.Y(f(v))}return `<path d="${d}" fill="none" stroke="${c}" stroke-width="1.5"/>`}
-const bar=(p,a,b,v)=>`M${p.X(a)} ${p.Y(0)}V${p.Y(v)}H${p.X(b)}V${p.Y(0)}Z`;
-function draw(){const h=H[+$('h').value],n=Math.floor(+$('s').value/h+1e-9),xe=n*h;
-const ys=[1];for(let i=0;i<n;i++)ys.push(ys[i]*(1+i*h*h));
-const y=ys[n],M=Math.max(2,Math.ceil(y)),a=P(30,75),b=P(245,160/M),c=P(480,75),d=P(725,55);
-let b1='',b2='',p3='M'+c.X(0)+' '+c.Y(0),p4='M'+d.X(0)+' '+d.Y(1);
-for(let i=0;i<n;i++){const x=(i+1)*h;b1+=bar(a,i*h,x,i*h);b2+=bar(b,ys[i],ys[i+1],1/ys[i]);p3+=`L${c.X(x*x/2)} ${c.Y(Math.log(ys[i+1]))}`;p4+=`L${d.X(x)} ${d.Y(ys[i+1])}`}
-const bars=(q,col)=>`<path d="${q}" fill="${col}" fill-opacity="0.35" stroke="${col}" stroke-width="${n>50?0:0.8}"/>`;
-const line=q=>`<path d="${q}" fill="none" stroke="#1D9E75" stroke-width="2"/>`;
-$('hv').textContent=h;$('xv').textContent=xe.toFixed(2);
-$('o').textContent=`ln y ≈ ${Math.log(y).toFixed(3)}, x²/2 = ${(xe*xe/2).toFixed(3)}, y ≈ ${y.toFixed(3)}`;
-$('g').innerHTML=frame(a,'① x쪽 막대','x','x',2,2)+bars(b1,'#378ADD')+curve(a,id,0,2,'#378ADD')
-+frame(b,'② y쪽 막대','y','1/y',M,1)+bars(b2,'#D85A30')+curve(b,v=>1/v,1,M,'#D85A30')
-+frame(c,'③','frac','ln y',2,2)+curve(c,id,0,2,'var(--s)')+line(p3)
-+frame(d,'④','x','y',2,7)+curve(d,v=>Math.exp(v*v/2),0,2,'var(--s)')+line(p4)}
-$('h').oninput=$('s').oninput=draw;draw();
+const H=[0.5,0.2,0.1,0.05,0.02,0.01],$=i=>document.getElementById(i);
+function compile(src,v){
+ let e=src.trim().toLowerCase().replace(/(\d)\s*(?=[a-z(])/g,'$1*').replace(/\^/g,'**');
+ const rest=e.replace(/sin|cos|exp|sqrt|ln|pi/g,'');
+ if(!e||new RegExp('[^0-9.+*/() \\-'+v+']').test(rest))throw Error();
+ e=e.replace(/sin|cos|exp|sqrt|ln|pi/g,m=>m==='ln'?'Math.log':m==='pi'?'Math.PI':'Math.'+m);
+ const fn=Function(v,'return '+e);fn(1);return fn}
+const t=(x,y,s,a='middle',c='')=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}">${s}</text>`;
+const num=v=>+v.toFixed(3);
+function panel(i,title,xl,yl,xs,ys){
+ const x0=Math.min(0,...xs),x1=Math.max(1,...xs),y0=Math.min(0,...ys),y1=Math.max(1,...ys);
+ const u=Math.min(150/(x1-x0),290/(y1-y0)),ox=36+i*225,base=360;
+ const X=v=>ox+(v-x0)*u,Y=v=>base-(v-y0)*u,ax=X(0),ay=Y(0),xe=X(x1)+10,ye=Y(y1)-10;
+ let h=t(ox-20,18,title,'start','th')+`<path d="M${ax} ${base}V${ye}M${ox} ${ay}H${xe}M${ax-5} ${ye+8}L${ax} ${ye}l5 8M${xe-8} ${ay-5}L${xe} ${ay}l-8 5" fill="none" stroke="#1b1b1b" stroke-width="1.5"/>`+t(ax,ye-8,yl,'middle','th')+t(xe,ay+32,xl,'end','th');
+ const step=r=>{const p=10**Math.floor(Math.log10(r/4)),q=r/4/p;return p*(q>5?10:q>2?5:q>1?2:1)};
+ let s=step(x1-x0);if(s*u<22)s*=2;for(let v=s;v<=x1+1e-9;v+=s)h+=t(X(v),ay+15,num(v));
+ s=step(y1-y0);if(s*u<14)s*=2;for(let v=s;v<=y1+1e-9;v+=s)h+=t(ax-6,Y(v)+4,num(v),'end');
+ return {X,Y,h:h+t(ax-6,ay+15,0,'end')}}
+const path=(p,pts,c,w)=>`<path d="${pts.map((a,i)=>(i?'L':'M')+p.X(a[0])+' '+p.Y(a[1])).join('')}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+const bars=(p,list,c)=>`<path d="${list.map(([a,b,v])=>`M${p.X(a)} ${p.Y(0)}V${p.Y(v)}H${p.X(b)}V${p.Y(0)}Z`).join('')}" fill="${c}" fill-opacity="0.35" stroke="${c}" stroke-width="${list.length>50?0:.8}"/>`;
+const integral=(fn,a,b)=>{let s=0,d=(b-a)/200;for(let i=0;i<200;i++)s+=fn(a+(i+.5)*d)*d;return s};
+const short=a=>a.length>6?[...a.slice(0,4),'…',a[a.length-1]]:a;
+const range=(f,a,b)=>Array.from({length:101},(_,i)=>{const v=a+(b-a)*i/100;return [v,f(v)]}).filter(p=>isFinite(p[1])&&Math.abs(p[1])<20);
+function draw(){
+ const h=H[+$('h').value],n=Math.floor(+$('s').value/h+1e-9),xe=n*h;$('hv').textContent=h;$('xv').textContent=xe.toFixed(2);
+ let f,g;try{f=compile($('f').value,'x');g=compile($('g').value,'y')}catch(e){$('o').textContent='식을 확인하세요. 예: x^2, 2x, 1/y, y, sin(x)';return}
+ const xs=[0],ys=[1],dy=[];
+ for(let i=0;i<n;i++){const d=f(i*h)/g(ys[i])*h,y=ys[i]+d;if(!isFinite(y)||Math.abs(y)>50)break;dy.push(d);ys.push(y);xs.push((i+1)*h)}
+ const m=dy.length,exact=[[0,1]];
+ for(let i=0,y=1,d=.005;i<400;i++){const x=i*d,k=(a,b)=>f(a)/g(b),k1=k(x,y),k2=k(x+d/2,y+d*k1/2),k3=k(x+d/2,y+d*k2/2),k4=k(x+d,y+d*k3);y+=d*(k1+2*k2+2*k3+k4)/6;if(!isFinite(y)||Math.abs(y)>20)break;exact.push([x+d,y])}
+ const L=[0],line=[[0,0]];for(let i=0;i<m;i++){L.push(L[i]+f(xs[i])*h);line.push([L[i+1],integral(g,1,ys[i+1])])}
+ const G=$('g').value.replace(/\s/g,''),dyy=G==='1/y',fx=$('f').value,right=dyy?'∫dy/y':`∫(${G})dy`;
+ const all=[...exact.map(p=>p[1]),...ys],fc=range(f,0,2),gc=range(g,Math.min(...all),Math.max(...all,2));
+ const A=panel(0,'① x쪽 막대','x',fx,[2],fc.map(p=>p[1]));
+ const B=panel(1,'② y쪽 막대','y',G,gc.map(p=>p[0]),gc.map(p=>p[1]));
+ const ex=exact.filter((_,i)=>i%10==0).map(([x,y])=>[integral(f,0,x),integral(g,1,y)]);
+ const C=panel(2,'③',`∫(${fx})dx`,right,[...ex,...line].map(p=>p[0]),[...ex,...line].map(p=>p[1]));
+ const D=panel(3,'④','x','y',[2],[...exact.map(p=>p[1]),...ys]);
+ $('g4').innerHTML=A.h+bars(A,dy.map((_,i)=>[xs[i],xs[i+1],f(xs[i])]),'#378ADD')+path(A,fc,'#378ADD',1.5)
+ +B.h+bars(B,dy.map((d,i)=>[ys[i],ys[i+1],g(ys[i])]),'#D85A30')+path(B,gc,'#D85A30',1.5)
+ +C.h+path(C,ex,'#666',1.5)+path(C,line,'#1D9E75',2)
+ +D.h+path(D,exact,'#666',1.5)+path(D,xs.map((x,i)=>[x,ys[i]]),'#1D9E75',2)
+ +t(110,405,`(${fx}) dx`,'middle','th')+t(222,405,'=','middle','th')+t(335,405,dyy?'dy / y':`(${G}) dy`,'middle','th')+t(560,405,`∫(${fx})dx = ${right}`,'middle','th');
+ const idx=[...Array(m).keys()],terms=fn=>short(idx.map(fn)).join(' + ')||'0';
+ $('o').textContent=`x = ${num(xs[m])}, y ≈ ${num(ys[m])}`+(m<n?' (값이 너무 커져 멈췄어요)':'');
+ $('sum').innerHTML=`<p><b>칸마다 □의 넓이는 같다.</b> y<sub>n+1</sub> = y<sub>n</sub> + dy<sub>n</sub></p>
+ <p>x = ∫dx = ${terms(i=>`dx<sub>${i}</sub>`)}<br>= ${terms(()=>h)} = ${num(xs[m])}</p>
+ <p>y = y<sub>0</sub> + ∫dy = y<sub>0</sub> + ${terms(i=>`dy<sub>${i}</sub>`)}<br>= 1 + ${terms(i=>num(dy[i]))} = ${num(ys[m])}</p>`}
+['f','g','h','s'].forEach(i=>$(i).oninput=draw);draw();
 </script></body></html>
