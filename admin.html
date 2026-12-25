@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline' https://cdnjs.cloudflare.com;style-src 'unsafe-inline';connect-src https://api.github.com">
+<title>블로그 편집</title>
+<style>
+body{margin:0;font:15px/1.6 system-ui,sans-serif;background:#fff;color:#222}
+header{display:flex;justify-content:space-between;padding:10px 16px;background:#f2f2f2}
+main{display:flex;flex-wrap:wrap}nav{width:260px;padding:16px}section{flex:1;min-width:300px;padding:16px}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row span{flex:1}.cat{font-weight:600;margin-top:16px}
+input,textarea{width:100%;box-sizing:border-box;padding:8px;margin-bottom:10px;font:inherit}textarea{height:60vh}
+button{font:inherit;cursor:pointer;padding:3px 10px}[hidden]{display:none!important}
+</style></head><body>
+<header><b>블로그 편집</b><button id="out" hidden>로그아웃</button></header>
+<p id="msg" role="status" style="padding:0 16px"></p>
+<section id="login"><label>GitHub 토큰<input id="token" type="password"></label><button id="in">로그인</button></section>
+<main id="app" hidden><nav><button id="addcat">+ 카테고리 추가</button><div id="list"></div></nav>
+<section id="ed" hidden><label>제목<input id="title"></label><label>본문<textarea id="body"></textarea></label><button id="save">저장</button> <button id="close">닫기</button></section></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script>
+const REPO='ahffkdy515/ahffkdy515.github.io',BRANCH='master',NAV='_data/navigation.yml';
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+let token='',nav=null,cur=null,dirty=false,busy=false;
+try{token=localStorage.getItem('gh')||''}catch(e){}
+async function api(path,opt={}){
+ const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}${opt.method?'':'?ref='+BRANCH}`,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+ if(!r.ok)throw Error(`GitHub 오류 ${r.status}: ${(await r.json().catch(()=>({}))).message||''}`);
+ return r.json()}
+async function read(path){const j=await api(path);return {sha:j.sha,text:new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt(0)))}}
+function write(path,text,sha){let s='';new TextEncoder().encode(text).forEach(b=>s+=String.fromCharCode(b));
+ return api(path,{method:'PUT',body:JSON.stringify({message:'편집: '+path,content:btoa(s),sha,branch:BRANCH})})}
+const load=t=>jsyaml.load(t,{schema:jsyaml.CORE_SCHEMA}),dump=o=>jsyaml.dump(o,{schema:jsyaml.CORE_SCHEMA,lineWidth:-1});
+async function loadNav(){const f=await read(NAV);const d=load(f.text)||{};d.math=d.math||[];return {d,sha:f.sha}}
+async function changeNav(fn){const n=await loadNav();fn(n.d.math);await write(NAV,dump(n.d),n.sha);nav=n.d;render()}
+async function run(fn){if(busy)return;busy=true;say('처리 중…');try{await fn()}catch(e){say(e.message)}busy=false}
+function btn(label,name,fn){const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-label',name);b.onclick=fn;return b}
+function row(text,cls,...bs){const d=document.createElement('div');d.className='row '+cls;const s=document.createElement('span');s.textContent=text;d.append(s,...bs);$('list').append(d)}
+function render(){$('list').textContent='';nav.math.forEach((c,i)=>{
+ c.children=c.children||[];
+ row(c.title,'cat',btn('✎','카테고리 이름 수정',()=>{const t=prompt('카테고리 이름',c.title);if(t)run(async()=>{await changeNav(m=>m[i].title=t);say('저장했어요.')})}),btn('+','새 글',()=>open({i})));
+ c.children.forEach((p,j)=>row(p.title,'',btn('✎','글 수정',()=>open({i,j,url:p.url,title:p.title}))))})}
+function split(t){const m=t.replace(/\r/g,'').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);return m?{fm:load(m[1])||{},body:m[2].replace(/^\n/,'')}:{fm:{},body:t}}
+function open(o){if(dirty&&!confirm('저장하지 않은 내용을 버릴까요?'))return;
+ run(async()=>{const m=(o.url||'').match(/^\/(\d{4})\/(\d\d)\/(\d\d)\/(.+)\.html$/);
+ cur={...o,fm:{},path:null};let body='';
+ if(m){cur.path=`_posts/${m[1]}-${m[2]}-${m[3]}-${m[4]}.md`;const f=await read(cur.path),s=split(f.text);Object.assign(cur,{sha:f.sha,fm:s.fm});body=s.body}
+ $('title').value=cur.fm.title||o.title||'';$('body').value=body;$('ed').hidden=false;dirty=false;say(m?'글을 불러왔어요.':'새 글을 쓰세요.')})}
+$('save').onclick=()=>run(async()=>{const title=$('title').value.trim();if(!title)return say('제목을 입력하세요.');
+ let {path,url,sha,i,j}=cur;const isNew=!path;
+ if(isNew){const d=new Date().toISOString().slice(0,10),slug='post-'+Date.now();path=`_posts/${d}-${slug}.md`;url=`/${d.replace(/-/g,'/')}/${slug}.html`}
+ const fm={layout:'article',...cur.fm,title,mathjax:true,aside:{toc:true},sidebar:{nav:'math'}};
+ const r=await write(path,`---\n${dump(fm)}---\n\n${$('body').value}\n`,sha);
+ Object.assign(cur,{path,url,sha:r.content.sha,fm});
+ await changeNav(m=>{const list=m[i].children=m[i].children||[];if(j===undefined){j=list.length;list.push({title,url})}else list[j]={title,url}});
+ cur.j=j;dirty=false;say('저장했어요. 블로그에는 몇 분 뒤 반영돼요.')});
+$('addcat').onclick=()=>{const t=prompt('새 카테고리 이름');if(t)run(async()=>{await changeNav(m=>m.push({title:t,children:[]}));say('추가했어요.')})};
+$('close').onclick=()=>{if(!dirty||confirm('저장하지 않은 내용을 버릴까요?')){$('ed').hidden=true;dirty=false}};
+$('title').oninput=$('body').oninput=()=>dirty=true;
+onbeforeunload=e=>{if(dirty)e.preventDefault()};
+function start(){run(async()=>{nav=(await loadNav()).d;render();try{localStorage.setItem('gh',token)}catch(e){}
+ $('token').value='';$('login').hidden=true;$('app').hidden=$('out').hidden=false;say('')})}
+$('in').onclick=()=>{token=$('token').value.trim();start()};
+$('out').onclick=()=>{if(dirty&&!confirm('저장하지 않은 내용을 버리고 로그아웃할까요?'))return;try{localStorage.removeItem('gh')}catch(e){}dirty=false;location.reload()};
+if(token)start();
+</script></body></html>
