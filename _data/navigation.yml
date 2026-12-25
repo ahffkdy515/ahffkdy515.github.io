@@ -15,6 +15,6 @@ math:
   - title: 선형대수
     children:
       - title: 행렬과 선형변환
-        url: /
+        url: /2026/12/25/post-1798180514033.html
       - title: 특이값 분해(SVD)
         url: /
