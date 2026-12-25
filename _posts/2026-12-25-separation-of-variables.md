@@ -9,8 +9,6 @@ sidebar:
   nav: math
 ---
 
-$$\frac{dy}{dx}=xy,\qquad y(0)=1$$
-
 ## 한 칸씩 계산하기
 
 $$y_{n+1}=y_n+dy_n$$
@@ -29,4 +27,5 @@ $$y_{n+1}=y_n+dy_n$$
 $$\frac{1}{y}\,dy=x\,dx \;\Rightarrow\; \ln y=\frac{x^2}{2}+C$$
 
 $y(0)=1$이므로 $C=0$, 즉 $y=e^{x^2/2}$입니다.
+
 
