@@ -1,14 +1,19 @@
 ---
+layout: article
 title: 변수분리를 눈으로 보기
 tags: 미분방정식
 mathjax: true
+aside:
+  toc: true
+sidebar:
+  nav: math
 ---
 
 $$\frac{dy}{dx}=xy,\qquad y(0)=1$$
 
 ## 한 칸씩 계산하기
 
-$$y_{next}=y\,(1+x\,dx)$$
+$$y_{n+1}=y_n+dy_n$$
 
 <iframe src="/demos/separation.html" title="변수분리 시뮬레이터" width="100%" height="650" style="border:0"></iframe>
 
@@ -24,3 +29,4 @@ $$y_{next}=y\,(1+x\,dx)$$
 $$\frac{1}{y}\,dy=x\,dx \;\Rightarrow\; \ln y=\frac{x^2}{2}+C$$
 
 $y(0)=1$이므로 $C=0$, 즉 $y=e^{x^2/2}$입니다.
+
