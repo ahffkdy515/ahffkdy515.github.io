@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>컬(curl)과 적분인자 통합 시각화 시뮬레이터</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #070b14;
+            color: #e2e8f0;
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #1e293b;
+            border-radius: 999px;
+            border: 1px solid #334155;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.75);
+        }
+        /* Textbook-style HTML/CSS Math Typography (Zero LaTeX) */
+        .math {
+            font-family: 'Cambria Math', 'STIX Two Math', 'Georgia', 'Times New Roman', serif;
+            font-size: 1.02em;
+            line-height: 1.3;
+            letter-spacing: 0.01em;
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.14em;
+            vertical-align: middle;
+        }
+        .math i {
+            font-style: italic;
+            font-weight: 500;
+            padding-right: 0.03em;
+        }
+        .math sup {
+            font-size: 0.72em;
+            line-height: 0;
+            vertical-align: super;
+            margin-left: 0.03em;
+        }
+        .math sub {
+            font-size: 0.72em;
+            line-height: 0;
+            vertical-align: sub;
+            margin-left: 0.02em;
+        }
+        .frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            vertical-align: middle;
+            margin: 0 0.18em;
+            line-height: 1.08;
+            font-size: 0.9em;
+        }
+        .frac .num {
+            border-bottom: 1.25px solid currentColor;
+            padding: 0 0.28em 0.08em 0.28em;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .frac .den {
+            padding: 0.08em 0.28em 0 0.28em;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .math-op {
+            margin: 0 0.16em;
+            font-style: normal;
+        }
+        .math-paren {
+            font-size: 1.15em;
+            font-weight: 300;
+            line-height: 1;
+            margin: 0 0.04em;
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full flex flex-col bg-[#070b14] text-slate-200 select-none overflow-x-hidden">
+
+    <!-- Top Header & Preset Selector -->
+    <header class="glass-panel sticky top-0 z-30 border-b border-slate-800 px-4 py-3 shadow-xl">
+        <div class="max-w-[1800px] mx-auto flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-900/40 shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">컬(curl)과 적분인자(μ) 통합 시각화 시뮬레이터</h1>
+                    <p class="text-[11px] sm:text-xs text-slate-400">
+                        불완전 미분장 <span class="math text-amber-300"><b>F</b> = (<i>P</i>, <i>Q</i>)</span>에 적분인자 <span class="math text-sky-300"><i>μ</i></span>를 곱해
+                        <span class="math text-emerald-300">curl = 0</span> 및 3D 곡면 <span class="math text-sky-200"><i>z</i> = <i>u</i>(<i>x</i>, <i>y</i>)</span>로 펴지는 과정을 비교합니다.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Preset Tabs -->
+            <div class="flex flex-wrap gap-1.5" id="preset-tabs">
+                <button data-preset="ex1" class="preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all border-sky-500/70 bg-sky-500/20 text-sky-200 shadow-sm">
+                    예시 1: 교재 예제 5
+                </button>
+                <button data-preset="ex2" class="preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all border-slate-700 bg-slate-900 text-slate-400 hover:text-white">
+                    예시 2: 회전장 → 나선 계단
+                </button>
+                <button data-preset="ex3" class="preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all border-slate-700 bg-slate-900 text-slate-400 hover:text-white">
+                    예시 3: 회전장 → 기울기 곡면
+                </button>
+                <button data-preset="ex4" class="preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all border-slate-700 bg-slate-900 text-slate-400 hover:text-white">
+                    예시 4: 단순 비완전장
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Textbook-Style Formula Flow Bar: [원래 식] → [적분인자 μ] → [완전미분 식] → [3D 곡면 u(x,y)] -->
+    <section class="max-w-[1800px] w-full mx-auto px-4 pt-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <!-- Step 1: Original Equation & Curl -->
+            <div class="glass-panel rounded-2xl p-3 flex flex-col justify-between gap-1.5 border-l-4 border-l-amber-400">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+                    <span>① 원래 식 (<i>P dx</i> + <i>Q dy</i> = 0)</span>
+                    <span class="px-1.5 py-0.5 rounded bg-rose-950/90 text-rose-300 border border-rose-500/40">비완전</span>
+                </div>
+                <div id="info-deq" class="math text-sm text-amber-200 min-h-[2.2rem]">-</div>
+                <div class="text-[11px] text-rose-300/95 border-t border-slate-800/80 pt-1.5 flex items-center gap-1 flex-wrap">
+                    <span class="math text-[11px]">
+                        curl(<b>F</b>) = <span class="frac"><span class="num">∂<i>Q</i></span><span class="den">∂<i>x</i></span></span>
+                        <span class="math-op">−</span>
+                        <span class="frac"><span class="num">∂<i>P</i></span><span class="den">∂<i>y</i></span></span>
+                        <span class="math-op">=</span>
+                    </span>
+                    <span id="info-curl-orig" class="math font-semibold text-rose-300">-</span>
+                </div>
+            </div>
+
+            <!-- Step 2: Integrating Factor μ -->
+            <div class="glass-panel rounded-2xl p-3 flex flex-col justify-between gap-1.5 border-l-4 border-l-sky-400">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+                    <span>② 적분인자 <i>μ</i>(<i>x</i>, <i>y</i>)</span>
+                    <span class="px-1.5 py-0.5 rounded bg-sky-950/90 text-sky-300 border border-sky-500/40">배율 보정</span>
+                </div>
+                <div id="info-mu" class="math text-base text-sky-200 min-h-[2.2rem]">-</div>
+                <div class="text-[11px] text-slate-400 border-t border-slate-800/80 pt-1.5">
+                    원래 식 양변에 <span class="math text-sky-300"><i>μ</i></span>를 곱해 뒤틀림을 제거합니다.
+                </div>
+            </div>
+
+            <!-- Step 3: Exact Differential Equation -->
+            <div class="glass-panel rounded-2xl p-3 flex flex-col justify-between gap-1.5 border-l-4 border-l-emerald-400">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+                    <span>③ 완전미분 식 (<i>μ</i> · <b>F</b>)</span>
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-500/40">curl = 0</span>
+                </div>
+                <div id="info-exact" class="math text-sm text-emerald-200 min-h-[2.2rem]">-</div>
+                <div class="text-[11px] text-emerald-300/90 border-t border-slate-800/80 pt-1.5 flex items-center gap-1">
+                    <span class="math text-[11px]">
+                        <span class="frac"><span class="num">∂(<i>μQ</i>)</span><span class="den">∂<i>x</i></span></span>
+                        <span class="math-op">−</span>
+                        <span class="frac"><span class="num">∂(<i>μP</i>)</span><span class="den">∂<i>y</i></span></span>
+                        <span class="math-op">=</span> <b>0</b>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Step 4: 3D Scalar Potential u(x,y) -->
+            <div class="glass-panel rounded-2xl p-3 flex flex-col justify-between gap-1.5 border-l-4 border-l-indigo-400">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+                    <span>④ 3D 곡면 <i>z</i> = <i>u</i>(<i>x</i>, <i>y</i>)</span>
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-950/90 text-indigo-300 border border-indigo-500/40">전미분 해</span>
+                </div>
+                <div id="info-u" class="math text-base text-indigo-200 min-h-[2.2rem]">-</div>
+                <div class="text-[11px] text-slate-400 border-t border-slate-800/80 pt-1.5">
+                    <span class="math text-indigo-300"><i>du</i> = <i>μP dx</i> + <i>μQ dy</i></span> 를 적분한 높이입니다.
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main 3-Column Comparison Grid -->
+    <main class="max-w-[1800px] w-full mx-auto px-4 py-3 flex-1 grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+
+        <!-- Column 1: Original Vector Field (curl ≠ 0) -->
+        <div class="glass-panel rounded-2xl p-3 flex flex-col gap-2 min-h-[380px] lg:min-h-[460px]">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>
+                    <h2 class="text-xs sm:text-sm font-bold text-white">원래 벡터장 <span class="math"><b>F</b> = (<i>P</i>, <i>Q</i>)</span></h2>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[10px] bg-rose-950/90 text-rose-300 border border-rose-500/40">
+                    <span class="math text-[10px]">curl ≠ 0</span> (비보존장)
+                </span>
+            </div>
+
+            <div class="relative flex-1 w-full min-h-[280px] rounded-xl overflow-hidden border border-slate-800 bg-[#050811]">
+                <canvas id="canvas-orig" class="w-full h-full block cursor-crosshair"></canvas>
+                <!-- Hover Tooltip -->
+                <div id="tooltip-orig" class="hidden pointer-events-none absolute bg-slate-900/95 border border-slate-600/80 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 shadow-xl backdrop-blur-md z-10 whitespace-nowrap"></div>
+                <div class="absolute bottom-2 left-2 pointer-events-none flex items-center gap-2 bg-slate-950/80 border border-slate-800 px-2 py-1 rounded-lg text-[10px] text-slate-400">
+                    <span class="inline-block w-2 h-2 rounded-full bg-rose-400"></span> 양(+) 회전
+                    <span class="inline-block w-2 h-2 rounded-full bg-sky-400"></span> 음(−) 회전
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span> 0 근처
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-snug">
+                마우스를 올리면 좌표와 <span class="math text-rose-300">curl</span> 값을 확인하고, 미소 순환 입자의 회전 방향을 볼 수 있습니다.
+            </p>
+        </div>
+
+        <!-- Column 2: Interpolated / Exact Vector Field (μF, curl → 0) -->
+        <div class="glass-panel rounded-2xl p-3 flex flex-col gap-2 min-h-[380px] lg:min-h-[460px]">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                    <h2 class="text-xs sm:text-sm font-bold text-white" id="title-mid">적분인자 적용 장 (<i>t</i> = 1.00)</h2>
+                </div>
+                <span id="badge-mid-curl" class="px-2 py-0.5 rounded-md text-[10px] bg-emerald-950/90 text-emerald-300 border border-emerald-500/40">
+                    <span class="math text-[10px]">curl = 0</span> (완전 미분)
+                </span>
+            </div>
+
+            <div class="relative flex-1 w-full min-h-[280px] rounded-xl overflow-hidden border border-slate-800 bg-[#050811]">
+                <canvas id="canvas-exact" class="w-full h-full block cursor-crosshair"></canvas>
+                <!-- Hover Tooltip -->
+                <div id="tooltip-exact" class="hidden pointer-events-none absolute bg-slate-900/95 border border-slate-600/80 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 shadow-xl backdrop-blur-md z-10 whitespace-nowrap"></div>
+                <div class="absolute bottom-2 left-2 pointer-events-none bg-slate-950/80 border border-slate-800 px-2 py-1 rounded-lg text-[10px] text-slate-300">
+                    <span class="text-amber-300 font-semibold">점선</span>: 등고선 (<span class="math"><i>u</i> = <i>C</i></span>) · 화살표와 항상 <span class="text-sky-300 font-semibold">90° 수직</span>
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-snug">
+                하단의 <span class="text-sky-300 font-semibold">적분인자 강도(<i>t</i>)</span> 슬라이더를 움직여 화살표 길이와 회전(curl)이 0으로 줄어드는 과정을 보세요.
+            </p>
+        </div>
+
+        <!-- Column 3: 3D Scalar Potential Surface z = u(x, y) -->
+        <div class="glass-panel rounded-2xl p-3 flex flex-col gap-2 min-h-[380px] lg:min-h-[460px]">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+                    <h2 class="text-xs sm:text-sm font-bold text-white">3D 퍼텐셜 곡면 <span class="math"><i>z</i> = <i>u</i>(<i>x</i>, <i>y</i>)</span></h2>
+                </div>
+                <button id="btn-reset-cam" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 transition-colors">
+                    ↺ 시점 초기화
+                </button>
+            </div>
+
+            <div class="relative flex-1 w-full min-h-[280px] rounded-xl overflow-hidden border border-slate-800 bg-[#050811]">
+                <div id="canvas3d-wrap" class="w-full h-full"></div>
+                <div class="absolute bottom-2 right-2 pointer-events-none bg-slate-950/80 border border-slate-800 px-2.5 py-1 rounded-lg text-[10px] text-slate-400">
+                    드래그: 회전 · 휠: 확대/축소
+                </div>
+            </div>
+            <p id="desc-3d" class="text-[11px] text-slate-400 leading-snug">
+                적분인자로 curl이 0이 되어 모순 없는 3차원 높이 곡면이 완성됩니다.
+            </p>
+        </div>
+    </main>
+
+    <!-- Bottom Interactive Controls Panel -->
+    <footer class="max-w-[1800px] w-full mx-auto px-4 pb-4">
+        <div class="glass-panel rounded-2xl p-3.5 sm:p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-center">
+
+            <!-- 1. Interpolation Slider (t: 0 -> 1) -->
+            <div class="lg:col-span-2 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-white flex items-center gap-2">
+                        적분인자 적용 강도 <span class="math text-sky-300"><i>t</i></span>
+                        <span class="text-[11px] font-normal text-slate-400 math">
+                            (<b>G</b><sub><i>t</i></sub> = (1 − <i>t</i>)<b>F</b> + <i>t</i>(<i>μ</i><b>F</b>))
+                        </span>
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <span id="lbl-t" class="font-mono font-bold text-sky-300">1.00</span>
+                        <button id="btn-play-t" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/50 transition-colors">
+                            ▶ 변환 재생
+                        </button>
+                    </div>
+                </div>
+                <input type="range" id="slider-t" min="0" max="1" step="0.01" value="1">
+                <div class="flex justify-between text-[10px] text-slate-400">
+                    <span class="math"><i>t</i> = 0 (원래 식 <b>F</b>, curl ≠ 0)</span>
+                    <span class="math"><i>t</i> = 1 (적분인자 <i>μ</i><b>F</b>, curl = 0)</span>
+                </div>
+            </div>
+
+            <!-- 2. Arrow Density Slider -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-semibold text-slate-200">화살표 밀도</span>
+                    <span id="lbl-density" class="font-mono text-slate-400">11 × 11</span>
+                </div>
+                <input type="range" id="slider-density" min="7" max="17" step="2" value="11">
+                <div class="flex justify-between text-[10px] text-slate-500">
+                    <span>성기게</span>
+                    <span>촘촘하게</span>
+                </div>
+            </div>
+
+            <!-- 3. Toggles -->
+            <div class="flex flex-wrap gap-2 justify-start lg:justify-end">
+                <button id="btn-toggle-contours" class="px-3 py-2 rounded-xl text-xs font-semibold border border-amber-500/60 bg-amber-500/15 text-amber-200 transition-colors">
+                    등고선: 켜짐
+                </button>
+                <button id="btn-toggle-curl" class="px-3 py-2 rounded-xl text-xs font-semibold border border-emerald-500/60 bg-emerald-500/15 text-emerald-200 transition-colors">
+                    미소 순환 입자: 켜짐
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. Presets Definition (Textbook HTML Math, ZERO LaTeX)
+        // ==========================================
+        const PRESETS = {
+            ex1: {
+                id: 'ex1',
+                name: '교재 예제 5',
+                deqHtml: `(<i>e</i><sup><i>x</i>+<i>y</i></sup> + <i>y e</i><sup><i>y</i></sup>) <i>dx</i> + (<i>x e</i><sup><i>y</i></sup> − 1) <i>dy</i> = 0`,
+                curlOrigHtml: `−<i>e</i><sup><i>x</i>+<i>y</i></sup> − <i>y e</i><sup><i>y</i></sup>`,
+                muHtml: `<i>μ</i> = <i>e</i><sup>−<i>y</i></sup>`,
+                exactHtml: `(<i>e</i><sup><i>x</i></sup> + <i>y</i>) <i>dx</i> + (<i>x</i> − <i>e</i><sup>−<i>y</i></sup>) <i>dy</i> = 0`,
+                uHtml: `<i>u</i> = <i>e</i><sup><i>x</i></sup> + <i>xy</i> + <i>e</i><sup>−<i>y</i></sup>`,
+                desc3d: '특이점이 없어 모든 (x, y)에서 매끈하고 유일한 높이 z를 갖는 단일 곡면입니다.',
+                domain: 1.8,
+                clampZ: 6.5,
+                P: (x, y) => Math.exp(x + y) + y * Math.exp(y),
+                Q: (x, y) => x * Math.exp(y) - 1,
+                mu: (x, y) => Math.exp(-y),
+                u: (x, y) => Math.exp(x) + x * y + Math.exp(-y),
+                contourLevels: [-1.0, 0.5, 2.0, 3.5, 5.0, 7.0],
+                isSingleBranchCut: false
+            },
+            ex2: {
+                id: 'ex2',
+                name: '회전장 → 나선 계단',
+                deqHtml: `−<i>y dx</i> + <i>x dy</i> = 0`,
+                curlOrigHtml: `2 <span class="text-[10px] opacity-80">(일정한 반시계 회전)</span>`,
+                muHtml: `<i>μ</i> = <span class="frac"><span class="num">1</span><span class="den"><i>x</i><sup>2</sup> + <i>y</i><sup>2</sup></span></span>`,
+                exactHtml: `<span class="frac"><span class="num">−<i>y dx</i> + <i>x dy</i></span><span class="den"><i>x</i><sup>2</sup> + <i>y</i><sup>2</sup></span></span> = <i>dθ</i> = 0`,
+                uHtml: `<i>u</i> = <i>θ</i> = arctan<span class="math-paren">(</span><span class="frac"><span class="num"><i>y</i></span><span class="den"><i>x</i></span></span><span class="math-paren">)</span>`,
+                desc3d: '원점을 제외한 곳에서 curl = 0이지만, 음의 x축에서 높이가 2π만큼 점프하는 나선 계단 단차가 생깁니다.',
+                domain: 2.5,
+                clampZ: 3.4,
+                P: (x, y) => -y,
+                Q: (x, y) => x,
+                mu: (x, y) => {
+                    const r2 = x * x + y * y;
+                    return r2 < 0.08 ? 1 / 0.08 : 1 / r2;
+                },
+                u: (x, y) => Math.atan2(y, x),
+                contourLevels: [-2.6, -2.0, -1.3, -0.65, 0, 0.65, 1.3, 2.0, 2.6],
+                isSingleBranchCut: true
+            },
+            ex3: {
+                id: 'ex3',
+                name: '회전장 → 기울기 곡면',
+                deqHtml: `−<i>y dx</i> + <i>x dy</i> = 0`,
+                curlOrigHtml: `2 <span class="text-[10px] opacity-80">(일정한 반시계 회전)</span>`,
+                muHtml: `<i>μ</i> = <span class="frac"><span class="num">1</span><span class="den"><i>x</i><sup>2</sup></span></span>`,
+                exactHtml: `<span class="frac"><span class="num"><i>x dy</i> − <i>y dx</i></span><span class="den"><i>x</i><sup>2</sup></span></span> = <i>d</i><span class="math-paren">(</span><span class="frac"><span class="num"><i>y</i></span><span class="den"><i>x</i></span></span><span class="math-paren">)</span> = 0`,
+                uHtml: `<i>u</i> = <span class="frac"><span class="num"><i>y</i></span><span class="den"><i>x</i></span></span> = tan <i>θ</i>`,
+                desc3d: '등고선(방사형 직선)은 예시 2와 같지만, y축(x = 0)에서 ±∞로 발산하며 곡면이 양쪽으로 갈라집니다.',
+                domain: 2.5,
+                clampZ: 4.5,
+                P: (x, y) => -y,
+                Q: (x, y) => x,
+                mu: (x, y) => {
+                    const x2 = x * x;
+                    return x2 < 0.06 ? 1 / 0.06 : 1 / x2;
+                },
+                u: (x, y) => {
+                    if (Math.abs(x) < 0.05) return y >= 0 ? 10 : -10;
+                    return y / x;
+                },
+                contourLevels: [-3.0, -1.5, -0.6, 0, 0.6, 1.5, 3.0],
+                isSingleBranchCut: false,
+                splitXZero: true
+            },
+            ex4: {
+                id: 'ex4',
+                name: '단순 비완전장',
+                deqHtml: `<i>y dx</i> + 2<i>x dy</i> = 0`,
+                curlOrigHtml: `2 − 1 = 1 <span class="text-[10px] opacity-80">(반시계 회전)</span>`,
+                muHtml: `<i>μ</i> = <i>y</i>`,
+                exactHtml: `<i>y</i><sup>2</sup> <i>dx</i> + 2<i>xy dy</i> = <i>d</i>(<i>xy</i><sup>2</sup>) = 0`,
+                uHtml: `<i>u</i> = <i>x y</i><sup>2</sup>`,
+                desc3d: '적분인자 y를 곱하면 매끈한 3차 곡면 z = xy²이 되며, x축(y = 0)을 따라 평평한 골짜기를 이룹니다.',
+                domain: 2.2,
+                clampZ: 5.5,
+                P: (x, y) => y,
+                Q: (x, y) => 2 * x,
+                mu: (x, y) => y,
+                u: (x, y) => x * y * y,
+                contourLevels: [-4.0, -2.0, -0.6, 0, 0.6, 2.0, 4.0],
+                isSingleBranchCut: false
+            }
+        };
+
+        // ==========================================
+        // 2. Global State
+        // ==========================================
+        const state = {
+            presetId: 'ex1',
+            t: 1.0,                 // 0 (orig F) -> 1 (mu * F)
+            playingT: false,
+            playDir: 1,
+            density: 11,            // grid arrows per axis
+            showContours: true,
+            showCurlAnim: true,
+            animPhase: 0,
+            hoverPos: null          // { x, y } in math coordinates
+        };
+
+        function getPreset() {
+            return PRESETS[state.presetId];
+        }
+
+        // Numerical curl = ∂Q/∂x - ∂P/∂y using central difference
+        function computeField(preset, x, y, factorT) {
+            const p0 = preset.P(x, y);
+            const q0 = preset.Q(x, y);
+            const m = preset.mu(x, y);
+            const mult = (1 - factorT) + factorT * m;
+            return { p: p0 * mult, q: q0 * mult, p0, q0, m };
+        }
+
+        function computeCurl(preset, x, y, factorT) {
+            const h = 0.005;
+            const dQdx = (computeField(preset, x + h, y, factorT).q - computeField(preset, x - h, y, factorT).q) / (2 * h);
+            const dPdy = (computeField(preset, x, y + h, factorT).p - computeField(preset, x, y - h, factorT).p) / (2 * h);
+            return dQdx - dPdy;
+        }
+
+        // Curl value -> color mapping
+        function curlToColor(cVal, alpha = 0.92) {
+            const clamped = Math.max(-4, Math.min(4, cVal));
+            if (Math.abs(clamped) < 0.15) {
+                return `rgba(52, 211, 153, ${alpha})`; // emerald (curl ~ 0)
+            } else if (clamped > 0) {
+                const intensity = Math.min(1, clamped / 3.0);
+                const r = Math.round(251 * intensity + 120 * (1 - intensity));
+                const g = Math.round(113 * intensity + 200 * (1 - intensity));
+                const b = Math.round(133 * intensity + 160 * (1 - intensity));
+                return `rgba(${r}, ${g}, ${b}, ${alpha})`; // rose (positive curl)
+            } else {
+                const intensity = Math.min(1, Math.abs(clamped) / 3.0);
+                const r = Math.round(56 * intensity + 120 * (1 - intensity));
+                const g = Math.round(189 * intensity + 200 * (1 - intensity));
+                const b = Math.round(248 * intensity + 160 * (1 - intensity));
+                return `rgba(${r}, ${g}, ${b}, ${alpha})`; // sky (negative curl)
+            }
+        }
+
+        // ==========================================
+        // 3. 2D Canvas Vector Field Renderer
+        // ==========================================
+        const canvasOrig = document.getElementById('canvas-orig');
+        const ctxOrig = canvasOrig.getContext('2d');
+        const canvasExact = document.getElementById('canvas-exact');
+        const ctxExact = canvasExact.getContext('2d');
+
+        function resize2DCanvases() {
+            [canvasOrig, canvasExact].forEach(cv => {
+                const rect = cv.parentElement.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                cv.width = rect.width * dpr;
+                cv.height = rect.height * dpr;
+                cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+            });
+        }
+
+        function drawContours2D(ctx, w, h, preset, scale, cx, cy) {
+            const dom = preset.domain;
+            const steps = 80;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([4, 3]);
+
+            if (preset.id === 'ex2' || preset.id === 'ex3') {
+                // Radial lines y = Cx (theta = const)
+                for (let k = 0; k < 12; k++) {
+                    const th = (k / 12) * Math.PI * 2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy);
+                    ctx.lineTo(cx + dom * 1.4 * Math.cos(th) * scale, cy - dom * 1.4 * Math.sin(th) * scale);
+                    ctx.stroke();
+                }
+            } else if (preset.id === 'ex4') {
+                // x * y^2 = C => x = C / y^2
+                preset.contourLevels.forEach(C => {
+                    if (Math.abs(C) < 0.01) {
+                        // Axes
+                        ctx.beginPath();
+                        ctx.moveTo(cx, 0);
+                        ctx.lineTo(cx, h);
+                        ctx.moveTo(0, cy);
+                        ctx.lineTo(w, cy);
+                        ctx.stroke();
+                        return;
+                    }
+                    [-1, 1].forEach(sign => {
+                        ctx.beginPath();
+                        let started = false;
+                        for (let i = 0; i <= steps; i++) {
+                            const my = sign * (0.25 + (i / steps) * (dom - 0.25));
+                            const mx = C / (my * my);
+                            if (Math.abs(mx) > dom * 1.2) continue;
+                            const px = cx + mx * scale;
+                            const py = cy - my * scale;
+                            if (!started) { ctx.moveTo(px, py); started = true; }
+                            else ctx.lineTo(px, py);
+                        }
+                        ctx.stroke();
+                    });
+                });
+            } else if (preset.id === 'ex1') {
+                // u = e^x + xy + e^-y = C (marching-style quick segments)
+                const n = 42;
+                const d = (dom * 2) / n;
+                preset.contourLevels.forEach(C => {
+                    ctx.beginPath();
+                    for (let i = 0; i < n; i++) {
+                        const x0 = -dom + i * d;
+                        const x1 = x0 + d;
+                        for (let j = 0; j < n; j++) {
+                            const y0 = -dom + j * d;
+                            const y1 = y0 + d;
+                            const v00 = preset.u(x0, y0) - C;
+                            const v10 = preset.u(x1, y0) - C;
+                            const v11 = preset.u(x1, y1) - C;
+                            const v01 = preset.u(x0, y1) - C;
+                            const pts = [];
+                            const interp = (a, b, va, vb) => a + (b - a) * (-va / (vb - va));
+                            if (v00 * v10 < 0) pts.push([interp(x0, x1, v00, v10), y0]);
+                            if (v10 * v11 < 0) pts.push([x1, interp(y0, y1, v10, v11)]);
+                            if (v11 * v01 < 0) pts.push([interp(x1, x0, v11, v01), y1]);
+                            if (v01 * v00 < 0) pts.push([x0, interp(y1, y0, v01, v00)]);
+                            if (pts.length >= 2) {
+                                ctx.moveTo(cx + pts[0][0] * scale, cy - pts[0][1] * scale);
+                                ctx.lineTo(cx + pts[1][0] * scale, cy - pts[1][1] * scale);
+                            }
+                        }
+                    }
+                    ctx.stroke();
+                });
+            }
+            ctx.restore();
+        }
+
+        function drawVectorCanvas(ctx, cv, factorT, showContoursOnThis) {
+            const rect = cv.parentElement.getBoundingClientRect();
+            const w = rect.width;
+            const h = rect.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            const preset = getPreset();
+            const dom = preset.domain;
+            const scale = (Math.min(w, h) / 2) / (dom * 1.08);
+
+            ctx.clearRect(0, 0, w, h);
+
+            // Grid lines
+            ctx.strokeStyle = '#131d31';
+            ctx.lineWidth = 0.8;
+            const gStep = dom > 2.2 ? 1 : 0.5;
+            for (let g = -Math.floor(dom / gStep) * gStep; g <= dom; g += gStep) {
+                ctx.beginPath();
+                ctx.moveTo(cx + g * scale, 0);
+                ctx.lineTo(cx + g * scale, h);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(0, cy - g * scale);
+                ctx.lineTo(w, cy - g * scale);
+                ctx.stroke();
+            }
+
+            // Coordinate Axes
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(0, cy); ctx.lineTo(w, cy);
+            ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
+            ctx.stroke();
+
+            // Optional Contours
+            if (showContoursOnThis && state.showContours) {
+                drawContours2D(ctx, w, h, preset, scale, cx, cy);
+            }
+
+            // Branch cut / Asymptote dashed indicator
+            if (preset.id === 'ex2' && factorT > 0.2) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(244, 63, 94, 0.7)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(0, cy);
+                ctx.stroke();
+                ctx.restore();
+            }
+            if (preset.id === 'ex3' && factorT > 0.2) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(cx, 0);
+                ctx.lineTo(cx, h);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Draw Arrows
+            const n = state.density;
+            const cell = (dom * 2) / n;
+            const maxArrowPx = cell * scale * 0.44;
+
+            for (let i = 0; i < n; i++) {
+                for (let j = 0; j < n; j++) {
+                    const mx = -dom + (i + 0.5) * cell;
+                    const my = -dom + (j + 0.5) * cell;
+                    if (preset.id === 'ex2' && Math.hypot(mx, my) < 0.22) continue;
+                    if (preset.id === 'ex3' && Math.abs(mx) < 0.14) continue;
+
+                    const f = computeField(preset, mx, my, factorT);
+                    const curlVal = computeCurl(preset, mx, my, factorT);
+                    const mag = Math.hypot(f.p, f.q);
+                    if (mag < 1e-4) continue;
+
+                    // Soft log-like length compression for readability
+                    const visualLen = Math.min(maxArrowPx, (Math.log(1 + mag * 1.4) / 2.2) * maxArrowPx * 1.25);
+                    const dx = (f.p / mag) * visualLen;
+                    const dy = -(f.q / mag) * visualLen;
+
+                    const sx = cx + mx * scale;
+                    const sy = cy - my * scale;
+                    const color = curlToColor(curlVal, 0.9);
+
+                    ctx.strokeStyle = color;
+                    ctx.fillStyle = color;
+                    ctx.lineWidth = 1.4;
+
+                    ctx.beginPath();
+                    ctx.moveTo(sx - dx * 0.35, sy - dy * 0.35);
+                    ctx.lineTo(sx + dx * 0.65, sy + dy * 0.65);
+                    ctx.stroke();
+
+                    const ang = Math.atan2(dy, dx);
+                    const hx = sx + dx * 0.65;
+                    const hy = sy + dy * 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(hx, hy);
+                    ctx.lineTo(hx - 4.5 * Math.cos(ang - 0.52), hy - 4.5 * Math.sin(ang - 0.52));
+                    ctx.lineTo(hx - 4.5 * Math.cos(ang + 0.52), hy - 4.5 * Math.sin(ang + 0.52));
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+
+            // Micro-circulation (Curl Rotor) animation at sample points
+            if (state.showCurlAnim) {
+                const probePts = preset.id === 'ex1'
+                    ? [[-0.6, 0.6], [0.6, 0.5], [0.0, -0.7]]
+                    : [[-1.1, 1.0], [1.1, 1.0], [1.1, -1.0], [-1.1, -1.0]];
+
+                probePts.forEach(([px, py]) => {
+                    const cVal = computeCurl(preset, px, py, factorT);
+                    const sx = cx + px * scale;
+                    const sy = cy - py * scale;
+                    const rad = 13;
+                    const isRotating = Math.abs(cVal) > 0.12;
+                    const speed = Math.max(-3.5, Math.min(3.5, cVal)) * 0.6;
+                    const ang = state.animPhase * speed;
+
+                    // Outer faint ring
+                    ctx.strokeStyle = isRotating ? 'rgba(244, 63, 94, 0.45)' : 'rgba(52, 211, 153, 0.45)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    // Orbiting dots (spin speed proportional to curl)
+                    for (let k = 0; k < 2; k++) {
+                        const a = ang + k * Math.PI;
+                        const dotX = sx + rad * Math.cos(a);
+                        const dotY = sy - rad * Math.sin(a);
+                        ctx.fillStyle = isRotating ? '#fb7185' : '#34d399';
+                        ctx.beginPath();
+                        ctx.arc(dotX, dotY, 2.6, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                });
+            }
+
+            // Highlight hovered point across both canvases
+            if (state.hoverPos) {
+                const hx = cx + state.hoverPos.x * scale;
+                const hy = cy - state.hoverPos.y * scale;
+                ctx.strokeStyle = '#fef08a';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.arc(hx, hy, 6, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+
+        // Pointer Hover Tracking
+        function bindHover(cv, tooltipEl, isExactCanvas) {
+            cv.addEventListener('mousemove', (e) => {
+                const rect = cv.getBoundingClientRect();
+                const mxPx = e.clientX - rect.left;
+                const myPx = e.clientY - rect.top;
+                const w = rect.width;
+                const h = rect.height;
+                const preset = getPreset();
+                const scale = (Math.min(w, h) / 2) / (preset.domain * 1.08);
+                const x = (mxPx - w / 2) / scale;
+                const y = -(myPx - h / 2) / scale;
+
+                state.hoverPos = { x, y };
+
+                const factorT = isExactCanvas ? state.t : 0;
+                const f = computeField(preset, x, y, factorT);
+                const cVal = computeCurl(preset, x, y, factorT);
+
+                tooltipEl.innerHTML =
+                    `<span class="math">(<i>x</i>, <i>y</i>) = (${x.toFixed(2)}, ${y.toFixed(2)})</span><br>` +
+                    `<span class="math"><i>P</i> = ${f.p.toFixed(2)}, &nbsp;<i>Q</i> = ${f.q.toFixed(2)}</span><br>` +
+                    `<span class="math ${Math.abs(cVal) < 0.15 ? 'text-emerald-300' : 'text-rose-300'}">curl = <b>${cVal.toFixed(2)}</b></span>`;
+                tooltipEl.style.left = `${Math.min(w - 165, mxPx + 12)}px`;
+                tooltipEl.style.top = `${Math.max(8, myPx - 58)}px`;
+                tooltipEl.classList.remove('hidden');
+            });
+
+            cv.addEventListener('mouseleave', () => {
+                state.hoverPos = null;
+                tooltipEl.classList.add('hidden');
+            });
+        }
+
+        bindHover(canvasOrig, document.getElementById('tooltip-orig'), false);
+        bindHover(canvasExact, document.getElementById('tooltip-exact'), true);
+
+        // ==========================================
+        // 4. Three.js 3D Surface Setup
+        // ==========================================
+        const wrap3d = document.getElementById('canvas3d-wrap');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050811);
+
+        const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
+        camera.position.set(6.2, 5.2, 6.8);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        wrap3d.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.58));
+        const dLight1 = new THREE.DirectionalLight(0x38bdf8, 0.85);
+        dLight1.position.set(8, 12, 8);
+        scene.add(dLight1);
+        const dLight2 = new THREE.DirectionalLight(0xf43f5e, 0.5);
+        dLight2.position.set(-8, -4, -8);
+        scene.add(dLight2);
+
+        const surfGroup = new THREE.Group();
+        scene.add(surfGroup);
+
+        function resize3D() {
+            const rect = wrap3d.getBoundingClientRect();
+            camera.aspect = rect.width / Math.max(1, rect.height);
+            camera.updateProjectionMatrix();
+            renderer.setSize(rect.width, rect.height);
+        }
+
+        function clearGroup(grp) {
+            while (grp.children.length > 0) {
+                const obj = grp.children[0];
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) obj.material.dispose();
+                grp.remove(obj);
+            }
+        }
+
+        function build3DSurface() {
+            clearGroup(surfGroup);
+            const preset = getPreset();
+            const dom = preset.domain;
+            const clamp = preset.clampZ;
+            const zScale = 0.45;
+
+            const grid = new THREE.GridHelper(dom * 2.1, 10, 0x334155, 0x1e293b);
+            grid.position.y = -2.0;
+            surfGroup.add(grid);
+
+            const makeAxis = (a, b, col) => {
+                surfGroup.add(new THREE.Line(
+                    new THREE.BufferGeometry().setFromPoints([a, b]),
+                    new THREE.LineBasicMaterial({ color: col })
+                ));
+            };
+            makeAxis(new THREE.Vector3(-dom - 0.2, -2.0, 0), new THREE.Vector3(dom + 0.2, -2.0, 0), 0xef4444);
+            makeAxis(new THREE.Vector3(0, -2.0, -dom - 0.2), new THREE.Vector3(0, -2.0, dom + 0.2), 0x22c55e);
+            makeAxis(new THREE.Vector3(0, -2.0, 0), new THREE.Vector3(0, 2.4, 0), 0x38bdf8);
+
+            const segs = 64;
+            const positions = [];
+            const colors = [];
+            const indices = [];
+            const zCache = [];
+
+            const minU = preset.id === 'ex2' ? -Math.PI : -clamp;
+            const maxU = preset.id === 'ex2' ? Math.PI : clamp;
+
+            for (let i = 0; i <= segs; i++) {
+                const mx = -dom + (i / segs) * (dom * 2);
+                const rowZ = [];
+                for (let j = 0; j <= segs; j++) {
+                    const my = -dom + (j / segs) * (dom * 2);
+                    const rawZ = preset.u(mx, my);
+                    const zVal = Math.max(-clamp, Math.min(clamp, rawZ));
+                    rowZ.push(zVal);
+                    positions.push(mx, zVal * zScale, -my);
+
+                    const tNorm = Math.max(0, Math.min(1, (zVal - minU) / (maxU - minU || 1)));
+                    const c = new THREE.Color();
+                    c.setHSL(0.62 - tNorm * 0.56, 0.85, 0.55);
+                    colors.push(c.r, c.g, c.b);
+                }
+                zCache.push(rowZ);
+            }
+
+            const rowLen = segs + 1;
+            for (let i = 0; i < segs; i++) {
+                for (let j = 0; j < segs; j++) {
+                    const zA = zCache[i][j];
+                    const zB = zCache[i + 1][j];
+                    const zC = zCache[i][j + 1];
+                    const zD = zCache[i + 1][j + 1];
+                    const maxDiff = Math.max(
+                        Math.abs(zA - zB), Math.abs(zA - zC),
+                        Math.abs(zA - zD), Math.abs(zB - zC)
+                    );
+                    if ((preset.isSingleBranchCut || preset.splitXZero) && maxDiff > clamp * 0.9) continue;
+
+                    const a = i * rowLen + j;
+                    const b = a + 1;
+                    const c = (i + 1) * rowLen + j;
+                    const d = c + 1;
+                    indices.push(a, c, d, a, d, b);
+                }
+            }
+
+            const geom = new THREE.BufferGeometry();
+            geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geom.setIndex(indices);
+            geom.computeVertexNormals();
+
+            const mat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.88,
+                roughness: 0.32,
+                metalness: 0.1
+            });
+            surfGroup.add(new THREE.Mesh(geom, mat));
+
+            // 3D Contour Projection (Radial lines for ex2/ex3)
+            if (state.showContours && (preset.id === 'ex2' || preset.id === 'ex3')) {
+                const lineMat = new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.78 });
+                for (let k = 0; k < 12; k++) {
+                    const th = (k / 12) * Math.PI * 2;
+                    if (preset.id === 'ex3' && Math.abs(Math.cos(th)) < 0.08) continue;
+                    const r1 = 0.25, r2 = dom;
+                    const zVal = Math.max(-clamp, Math.min(clamp, preset.u(r2 * Math.cos(th), r2 * Math.sin(th))));
+                    const pts = [
+                        new THREE.Vector3(r1 * Math.cos(th), zVal * zScale + 0.03, -r1 * Math.sin(th)),
+                        new THREE.Vector3(r2 * Math.cos(th), zVal * zScale + 0.03, -r2 * Math.sin(th))
+                    ];
+                    surfGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+                }
+            }
+        }
+
+        // ==========================================
+        // 5. UI Sync & Event Listeners
+        // ==========================================
+        function updateInfoPanel() {
+            const p = getPreset();
+            document.getElementById('info-deq').innerHTML = p.deqHtml;
+            document.getElementById('info-curl-orig').innerHTML = p.curlOrigHtml;
+            document.getElementById('info-mu').innerHTML = p.muHtml;
+            document.getElementById('info-exact').innerHTML = p.exactHtml;
+            document.getElementById('info-u').innerHTML = p.uHtml;
+            document.getElementById('desc-3d').textContent = p.desc3d;
+        }
+
+        function updateMidBadge() {
+            document.getElementById('title-mid').innerHTML = `적분인자 적용 장 (<i>t</i> = ${state.t.toFixed(2)})`;
+            document.getElementById('lbl-t').textContent = state.t.toFixed(2);
+            const badge = document.getElementById('badge-mid-curl');
+            if (state.t > 0.96) {
+                badge.innerHTML = `<span class="math text-[10px]">curl = 0</span> (완전 미분)`;
+                badge.className = 'px-2 py-0.5 rounded-md text-[10px] bg-emerald-950/90 text-emerald-300 border border-emerald-500/40';
+            } else if (state.t < 0.04) {
+                badge.innerHTML = `<span class="math text-[10px]">curl ≠ 0</span> (원래 장)`;
+                badge.className = 'px-2 py-0.5 rounded-md text-[10px] bg-rose-950/90 text-rose-300 border border-rose-500/40';
+            } else {
+                badge.textContent = `보간 중 (${Math.round(state.t * 100)}%)`;
+                badge.className = 'px-2 py-0.5 rounded-md text-[10px] bg-amber-950/90 text-amber-300 border border-amber-500/40';
+            }
+        }
+
+        // Preset buttons
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.presetId = btn.dataset.preset;
+                document.querySelectorAll('.preset-btn').forEach(b => {
+                    b.className = 'preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all border-slate-700 bg-slate-900 text-slate-400 hover:text-white';
+                });
+                btn.className = 'preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all border-sky-500/70 bg-sky-500/20 text-sky-200 shadow-sm';
+                updateInfoPanel();
+                build3DSurface();
+            });
+        });
+
+        // Interpolation Slider
+        const sliderT = document.getElementById('slider-t');
+        sliderT.addEventListener('input', (e) => {
+            state.t = parseFloat(e.target.value);
+            updateMidBadge();
+        });
+
+        // Play t animation
+        const btnPlayT = document.getElementById('btn-play-t');
+        btnPlayT.addEventListener('click', () => {
+            state.playingT = !state.playingT;
+            btnPlayT.textContent = state.playingT ? '⏸ 정지' : '▶ 변환 재생';
+        });
+
+        // Density Slider
+        document.getElementById('slider-density').addEventListener('input', (e) => {
+            state.density = parseInt(e.target.value, 10);
+            document.getElementById('lbl-density').textContent = `${state.density} × ${state.density}`;
+        });
+
+        // Toggles
+        const btnContours = document.getElementById('btn-toggle-contours');
+        btnContours.addEventListener('click', () => {
+            state.showContours = !state.showContours;
+            btnContours.textContent = state.showContours ? '등고선: 켜짐' : '등고선: 꺼짐';
+            btnContours.className = state.showContours
+                ? 'px-3 py-2 rounded-xl text-xs font-semibold border border-amber-500/60 bg-amber-500/15 text-amber-200 transition-colors'
+                : 'px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-900 text-slate-400 transition-colors';
+            build3DSurface();
+        });
+
+        const btnCurl = document.getElementById('btn-toggle-curl');
+        btnCurl.addEventListener('click', () => {
+            state.showCurlAnim = !state.showCurlAnim;
+            btnCurl.textContent = state.showCurlAnim ? '미소 순환 입자: 켜짐' : '미소 순환 입자: 꺼짐';
+            btnCurl.className = state.showCurlAnim
+                ? 'px-3 py-2 rounded-xl text-xs font-semibold border border-emerald-500/60 bg-emerald-500/15 text-emerald-200 transition-colors'
+                : 'px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-900 text-slate-400 transition-colors';
+        });
+
+        document.getElementById('btn-reset-cam').addEventListener('click', () => {
+            camera.position.set(6.2, 5.2, 6.8);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        });
+
+        window.addEventListener('resize', () => {
+            resize2DCanvases();
+            resize3D();
+        });
+
+        // ==========================================
+        // 6. Main Animation Loop
+        // ==========================================
+        function animate() {
+            requestAnimationFrame(animate);
+            state.animPhase += 0.04;
+
+            if (state.playingT) {
+                state.t += 0.008 * state.playDir;
+                if (state.t >= 1) { state.t = 1; state.playDir = -1; }
+                if (state.t <= 0) { state.t = 0; state.playDir = 1; }
+                sliderT.value = state.t;
+                updateMidBadge();
+            }
+
+            drawVectorCanvas(ctxOrig, canvasOrig, 0, false);
+            drawVectorCanvas(ctxExact, canvasExact, state.t, true);
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            resize2DCanvases();
+            resize3D();
+            updateInfoPanel();
+            updateMidBadge();
+            build3DSurface();
+            animate();
+        };
+    </script>
+</body>
+</html>
