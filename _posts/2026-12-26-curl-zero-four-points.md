@@ -1,6 +1,6 @@
 ---
 layout: article
-title: 네 점으로 보는 컬 0
+title: 3차원 면의 컬은 0
 tags:
   - 미분방정식
 mathjax: true
@@ -60,3 +60,4 @@ $$\big(z(b)-z(a)\big)+\big(z(d)-z(b)\big)+\big(z(c)-z(d)\big)+\big(z(a)-z(c)\big
 ## 조건
 
 위의 차분식은 근사다. $$dx,\,dy\to0$$ 극한을 취해야 하고, $$z$$의 2계 편도함수가 연속이어야 한다(클레로 정리). 반대로 "컬이 0이면 $$z$$가 있다"는 말은 영역에 구멍이 없을 때 성립한다.
+
