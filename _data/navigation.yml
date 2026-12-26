@@ -10,8 +10,6 @@ math:
         url: /2026/12/25/separation-of-variables.html
       - title: 완전미분방정식
         url: /2026/12/25/post-1798180505661.html
-      - title: 테스트
-        url: /2026/12/25/post-1798180412497.html
   - title: 선형대수
     children:
       - title: 행렬과 선형변환
