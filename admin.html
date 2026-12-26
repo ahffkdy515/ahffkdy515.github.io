@@ -17,6 +17,7 @@ button{font:inherit;cursor:pointer;padding:3px 10px}[hidden]{display:none!import
 #view{width:100%}.blk{cursor:text;padding:0 6px;border:1px dashed transparent;border-radius:4px;overflow-x:auto}.blk:hover,.blk:focus{border-color:#aaa}
 #view iframe{pointer-events:none}#view textarea{height:auto;min-height:0;overflow:hidden;resize:none}.add{color:#888;padding:16px 6px;cursor:text}
 #del{color:#b00020}
+#ed.drop{outline:3px dashed #1565c0;outline-offset:-6px}.wait{padding:24px;text-align:center;color:#555;background:#f2f2f2;border-radius:6px}
 dialog{border:0;border-radius:10px;padding:20px;width:min(360px,85vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog p{white-space:pre-line}dialog div{display:flex;justify-content:flex-end;gap:8px}dialog button{padding:6px 16px;border:1px solid #aaa;border-radius:6px;background:#f5f5f5}#ok{background:#e1f5fe;border:2px solid #1565c0}
 #auto{color:#666;margin-left:8px;font-size:13px}
@@ -131,10 +132,12 @@ const math=[];
  const src=text.replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(all,code,block,line)=>code?code:'@@M'+(math.push([block||line,!!block])-1)+'@@');
  const html=marked.parse(src).replace(/@@M(\d+)@@/g,(a,n)=>katex.renderToString(math[n][0],{displayMode:math[n][1],throwOnError:false}));
  const box=document.createElement('div');box.innerHTML=DOMPurify.sanitize(html,{ADD_TAGS:['iframe']});
- box.querySelectorAll('iframe').forEach(f=>{if(!/^\/demos\/[\w-]+\.html$/.test(f.getAttribute('src')||''))f.remove()});
+ box.querySelectorAll('iframe').forEach(f=>{if(!/^\/demos\/[\w-]+\.html$/.test(f.getAttribute('src')||''))return f.remove();
+  f.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups');
+  if(Date.now()-(fresh.get(f.getAttribute('src'))||0)<180000){const w=document.createElement('div');w.className='wait';w.textContent=`📎 ${f.title||'아티팩트'} — 올렸어요. 화면은 몇 분 뒤부터 보여요.`;f.replaceWith(w)}});
  box.querySelectorAll('a').forEach(x=>x.onclick=e=>e.preventDefault());
  return [...box.childNodes]}
-let blocks=[],active=null,live=true;
+let blocks=[],active=null,live=true;const fresh=new Map();
 function splitBlocks(text){const out=[];let cur=[],fence=false,math=false;
  for(const l of text.replace(/\r/g,'').split('\n')){
   if(/^\s*```/.test(l))fence=!fence;else if(!fence&&(l.split('$$').length-1)%2)math=!math;
@@ -162,6 +165,29 @@ document.querySelectorAll('[data-t]').forEach(b=>{b.onpointerdown=b.onmousedown=
  if(!t){addBlock(b.dataset.t.replace(/^\n|\n$/g,''));dirty=true;return}
  t.setRangeText(b.dataset.t,t.selectionStart,t.selectionEnd,'end');t.focus({preventScroll:true});t.dispatchEvent(new Event('input'))}});
 $('title').oninput=$('tags').oninput=()=>dirty=true;$('body').oninput=changed;
+function insertBlock(text,after){const n=blocks.indexOf(after),at=n<0?blocks.length:n+1,b={s:text};
+ $('view').children[at].before(shown(b));blocks.splice(at,0,b);sync();return b}
+function addArtifacts(files,after){if(busy)return say('앞 작업이 끝난 뒤 다시 끌어다 놓으세요.');
+ run(async()=>{const post=cur;
+ if(files.some(f=>!/\.html?$/i.test(f.name)))return say('.html 파일만 넣을 수 있어요. 아티팩트를 HTML로 내려받아 주세요.');
+ if(files.some(f=>f.size>5e6))return say('파일이 너무 커요. 5MB 이하만 넣을 수 있어요.');
+ for(const f of files){say(`'${f.name}' 올리는 중…`);
+  const name=f.name.replace(/\.html?$/i,''),slug=name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).toLowerCase()||'artifact';
+  const path=`demos/${slug}-${Date.now().toString(36)}.html`;await write(path,await f.text());
+  if(cur!==post||$('ed').hidden)throw Error('글이 닫혀서 본문에는 넣지 못했어요. 글을 열고 다시 끌어다 놓으세요.');
+  fresh.set('/'+path,Date.now());
+  const html=`<iframe src="/${path}" title="${name.replace(/["<>&$`]/g,'')}" sandbox="allow-scripts allow-forms allow-modals allow-popups" width="100%" height="650" style="border:0"></iframe>`;
+  if(live)after=insertBlock(html,after)
+  else{const t=$('body');t.setRangeText(`\n\n${html}\n\n`,t.selectionEnd,t.selectionEnd,'end');grow()}
+  dirty=true}
+ say('아티팩트를 넣었어요. 글을 저장하면 블로그에 반영돼요.')})}
+const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();const on=!$('ed').hidden&&$('ed').contains(e.target);
+ e.dataTransfer.dropEffect=on?'copy':'none';$('ed').classList.toggle('drop',on)});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('ed').classList.remove('drop')});
+addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();$('ed').classList.remove('drop');
+ if($('ed').hidden||!$('ed').contains(e.target))return;
+ const n=[...$('view').children].findIndex(x=>x.contains(e.target));addArtifacts([...e.dataTransfer.files],blocks[n])});
 onbeforeunload=()=>keep();
 function start(){run(async()=>{nav=(await loadNav()).d;render();try{localStorage.setItem('gh',token)}catch(e){}
  $('token').value='';$('login').hidden=true;$('app').hidden=$('out').hidden=false;say('');setTimeout(resume,0)})}
