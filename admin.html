@@ -11,15 +11,25 @@ main{display:flex;flex-wrap:wrap}nav{width:260px;padding:16px}section{flex:1;min
 input,textarea{width:100%;box-sizing:border-box;padding:8px;margin-bottom:10px;font:inherit}textarea{height:60vh}
 #view{border:1px solid #bbb;padding:12px;min-height:60vh;margin-bottom:10px;overflow-x:auto}#view img{max-width:100%}.bar button{margin:0 4px 8px 0;padding:6px 12px}
 button{font:inherit;cursor:pointer;padding:3px 10px}[hidden]{display:none!important}
+#stick{position:sticky;top:0;z-index:5;background:#fff;padding-top:8px;border-bottom:1px solid #ddd;margin-bottom:8px}
+#panes{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+#body{width:100%;min-height:60vh;overflow:hidden;resize:none}
+#view{width:100%}.blk{cursor:text;padding:0 6px;border:1px dashed transparent;border-radius:4px;overflow-x:auto}.blk:hover,.blk:focus{border-color:#aaa}
+#view iframe{pointer-events:none}#view textarea{height:auto;min-height:0;overflow:hidden;resize:none}.add{color:#888;padding:16px 6px;cursor:text}
+#del{color:#b00020}
+dialog{border:0;border-radius:10px;padding:20px;width:min(360px,85vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog p{white-space:pre-line}dialog div{display:flex;justify-content:flex-end;gap:8px}dialog button{padding:6px 16px;border:1px solid #aaa;border-radius:6px;background:#f5f5f5}#ok{background:#e1f5fe;border:2px solid #1565c0}
+#auto{color:#666;margin-left:8px;font-size:13px}
 </style></head><body>
 <header><b>블로그 편집</b><button id="out" hidden>로그아웃</button></header>
 <p id="msg" role="status" style="padding:0 16px"></p>
 <section id="login"><label>GitHub 토큰<input id="token" type="password"></label><button id="in">로그인</button></section>
 <main id="app" hidden><nav><button id="addcat">+ 카테고리 추가</button><div id="list"></div></nav>
 <section id="ed" hidden><label>제목<input id="title"></label><label>태그 (쉼표로 구분)<input id="tags"></label>
-<div class="bar" id="tools"><button data-t="&#10;# 대제목&#10;"># 대제목</button><button data-t="&#10;## 중제목&#10;">## 중제목</button><button data-t="&#10;### 소제목&#10;">### 소제목</button><button data-t="**굵은 글씨**">굵게</button><button data-t="&#10;- 항목&#10;">목록</button><button data-t="&#10;$$y=e^x$$&#10;">수식</button><button data-t='&#10;<iframe src="/demos/separation.html" width="100%" height="650" style="border:0"></iframe>&#10;'>시뮬레이터</button></div>
-<div class="bar"><button id="tabE">쓰기</button><button id="tabP">미리보기</button></div>
-<textarea id="body" aria-label="본문"></textarea><div id="view" hidden></div><button id="save">저장</button> <button id="close">닫기</button></section></main>
+<div id="stick"><div class="bar" id="tools"><button data-t="&#10;# 대제목&#10;"># 대제목</button><button data-t="&#10;## 중제목&#10;">## 중제목</button><button data-t="&#10;### 소제목&#10;">### 소제목</button><button data-t="**굵은 글씨**">굵게</button><button data-t="&#10;- 항목&#10;">목록</button><button data-t="&#10;$$y=e^x$$&#10;">수식</button><button data-t='&#10;<iframe src="/demos/separation.html" width="100%" height="650" style="border:0"></iframe>&#10;'>시뮬레이터</button></div>
+<div class="bar"><button id="tabP">보면서 쓰기</button><button id="tabE">원문 보기</button></div></div>
+<div id="panes"><textarea id="body" aria-label="본문"></textarea><div id="view" hidden></div></div><button id="save">저장</button> <button id="del">삭제</button> <button id="close">닫기</button><span id="auto" role="status"></span></section></main>
+<dialog id="dlg"><b id="dt"></b><p id="dm"></p><div><button id="no"></button><button id="ok"></button></div></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
@@ -29,6 +39,39 @@ const REPO='ahffkdy515/ahffkdy515.github.io',BRANCH='master',NAV='_data/navigati
 const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
 let token='',nav=null,cur=null,dirty=false,busy=false;
 try{token=localStorage.getItem('gh')||''}catch(e){}
+function ask(title,msg,ok='확인',no='취소'){return new Promise(res=>{const d=$('dlg');$('dt').textContent=title;$('dm').textContent=msg;$('ok').textContent=ok;$('no').textContent=no;
+ let answer=null;$('ok').onclick=()=>{answer=true;d.close()};$('no').onclick=()=>{answer=false;d.close()};d.onclose=()=>res(answer);d.showModal();$('ok').focus()})}
+const snap=()=>JSON.stringify({title:$('title').value,tags:$('tags').value,body:$('body').value});
+const key=()=>'draft:'+(cur.path||`new:${nav.math[cur.i].title}:${cur.j??''}`);
+let last='',lastCloud='',chain=Promise.resolve();
+let dev='';try{dev=localStorage.getItem('dev')||Math.random().toString(36).slice(2);localStorage.setItem('dev',dev)}catch(e){}
+const data=()=>({...JSON.parse(snap()),sha:cur.sha,time:Date.now(),dev,cat:nav.math[cur.i].title,j:cur.j,url:cur.url});
+function keep(){if(!cur||!dirty||$('ed').hidden)return;const now=snap();if(now===last)return;
+ try{localStorage.setItem(key(),JSON.stringify(data()));last=now;$('auto').textContent='임시 저장됨 '+new Date().toLocaleTimeString()}
+ catch(e){$('auto').textContent='임시 저장 실패'}}
+const gh=(p,opt={})=>fetch(`https://api.github.com/repos/${REPO}/${p}`,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+async function ok(r){if(!r.ok)throw Error('GitHub 오류 '+r.status);return r.json()}
+async function readDrafts(){const r=await gh('contents/drafts.json?ref=drafts');if(r.status===404)return {all:{}};
+ const j=await ok(r);return {sha:j.sha,all:JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt(0))))}}
+async function ensureBranch(){const r=await gh('git/ref/heads/drafts');if(r.status!==404)return ok(r);
+ const m=await ok(await gh('git/ref/heads/'+BRANCH));await ok(await gh('git/refs',{method:'POST',body:JSON.stringify({ref:'refs/heads/drafts',sha:m.object.sha})}))}
+function cloud(fn){const job=chain.then(async()=>{await ensureBranch();
+ for(let n=0;;n++){const {all,sha}=await readDrafts(),before=JSON.stringify(all);fn(all);if(JSON.stringify(all)===before)return true;
+  let t='';new TextEncoder().encode(JSON.stringify(all)).forEach(b=>t+=String.fromCharCode(b));
+  const r=await gh('contents/drafts.json',{method:'PUT',body:JSON.stringify({message:'임시 저장',content:btoa(t),sha,branch:'drafts'})});
+  if(r.status!==409||n>1){await ok(r);return true}}}).catch(e=>{$('auto').textContent='다른 기기용 임시 저장 실패: '+e.message;return false});
+ chain=job;return job}
+function cloudKeep(){if(!cur||!dirty||$('ed').hidden)return;const now=snap();if(now===lastCloud)return;
+ const k=key(),d=data();lastCloud=now;cloud(all=>all[k]=d).then(done=>{if(done)$('auto').textContent='클라우드에 임시 저장됨 '+new Date().toLocaleTimeString();else lastCloud=''})}
+function drop(k){try{localStorage.removeItem(k)}catch(e){}cloud(all=>{delete all[k]})}
+async function resume(){let all;try{all=(await readDrafts()).all}catch(e){return say('다른 기기의 임시 글을 확인하지 못했어요. '+e.message)}
+ const d=Object.values(all).filter(x=>x.dev!==dev).sort((a,b)=>b.time-a.time)[0];if(!d)return;
+ const i=nav.math.findIndex(c=>c.title===d.cat);if(i<0)return;
+ if(!await ask('다른 기기에서 쓰던 글',`'${d.title||'제목 없음'}'\n${new Date(d.time).toLocaleString()}\n이어서 쓰시겠습니까?`,'이어서 쓰기','나중에'))return;
+ let j=d.j;if(d.url){const n=(nav.math[i].children||[]).findIndex(c=>c.url===d.url&&d.url!=='/');if(n>=0)j=n}
+ open({i,j,url:d.url,title:d.title,resume:true})}
+setInterval(keep,1000);setInterval(cloudKeep,30000);
+document.addEventListener('visibilitychange',()=>{keep();if(document.visibilityState==='hidden')cloudKeep()});
 async function api(path,opt={}){
  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}${opt.method?'':'?ref='+BRANCH}`,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
  if(!r.ok)throw Error(`GitHub 오류 ${r.status}: ${(await r.json().catch(()=>({}))).message||''}`);
@@ -47,35 +90,72 @@ function render(){$('list').textContent='';nav.math.forEach((c,i)=>{
  row(c.title,'cat',btn('✎','카테고리 이름 수정',()=>{const t=prompt('카테고리 이름',c.title);if(t)run(async()=>{await changeNav(m=>m[i].title=t);say('저장했어요.')})}),btn('+','새 글',()=>open({i})));
  c.children.forEach((p,j)=>row(p.title,'',btn('✎','글 수정',()=>open({i,j,url:p.url,title:p.title}))))})}
 function split(t){const m=t.replace(/\r/g,'').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);return m?{fm:load(m[1])||{},body:m[2].replace(/^\n/,'')}:{fm:{},body:t}}
-function open(o){if(dirty&&!confirm('저장하지 않은 내용을 버릴까요?'))return;
+function open(o){keep();cloudKeep();
  run(async()=>{const m=(o.url||'').match(/^\/(\d{4})\/(\d\d)\/(\d\d)\/(.+)\.html$/);
  cur={...o,fm:{},path:null};let body='';
  if(m){cur.path=`_posts/${m[1]}-${m[2]}-${m[3]}-${m[4]}.md`;const f=await read(cur.path),s=split(f.text);Object.assign(cur,{sha:f.sha,fm:s.fm});body=s.body}
- $('title').value=cur.fm.title||o.title||'';$('tags').value=[].concat(cur.fm.tags||[]).join(', ');tab(false);$('body').value=body;$('ed').hidden=false;dirty=false;say(m?'글을 불러왔어요.':'새 글을 쓰세요.')})}
+ $('title').value=cur.fm.title||o.title||'';$('tags').value=[].concat(cur.fm.tags||[]).join(', ');$('body').value=body;$('ed').hidden=false;$('del').hidden=cur.j===undefined;$('auto').textContent='';dirty=false;
+ let d=null;try{d=JSON.parse(localStorage.getItem(key()))}catch(e){}
+ try{const c=(await readDrafts()).all[key()];if(c&&(!d||c.time>(d.time||0)))d=c}catch(e){}
+ lastCloud='';
+ if(d){const yes=o.resume?true:await ask('임시 저장된 글',(d.sha!==cur.sha?'임시 저장 뒤에 게시된 글이 바뀌었어요.\n':'')+'이어서 쓸까요?','불러오기','버리기');
+  if(yes){$('title').value=d.title;$('tags').value=d.tags;$('body').value=d.body;dirty=true}else if(yes===false)drop(key())}
+ last=snap();tab(true);say(m?'글을 불러왔어요.':'새 글을 쓰세요.')})}
 $('save').onclick=()=>run(async()=>{const title=$('title').value.trim();if(!title)return say('제목을 입력하세요.');
- let {path,url,sha,i,j}=cur;const isNew=!path;
+ let {path,url,sha,i,j}=cur;const before=snap(),oldKey=key();const isNew=!path;
  if(isNew){const d=new Date().toISOString().slice(0,10),slug='post-'+Date.now();path=`_posts/${d}-${slug}.md`;url=`/${d.replace(/-/g,'/')}/${slug}.html`}
  const fm={layout:'article',...cur.fm,title,tags:$('tags').value.split(',').map(t=>t.trim()).filter(Boolean),mathjax:true,aside:{toc:true},sidebar:{nav:'math'}};
  const r=await write(path,`---\n${dump(fm)}---\n\n${$('body').value}\n`,sha);
  Object.assign(cur,{path,url,sha:r.content.sha,fm});
  await changeNav(m=>{const list=m[i].children=m[i].children||[];if(j===undefined){j=list.length;list.push({title,url})}else list[j]={title,url}});
- cur.j=j;dirty=false;say('저장했어요. 블로그에는 몇 분 뒤 반영돼요.')});
+ cur.j=j;$('del').hidden=false;drop(oldKey);dirty=snap()!==before;last='';if(dirty)keep();else $('auto').textContent='';say('저장했어요. 블로그에는 몇 분 뒤 반영돼요.')});
+$('del').onclick=async()=>{if(!await ask('확인',`'${$('title').value}'\n글을 정말 삭제하시겠습니까?\n삭제하면 블로그에서도 사라집니다.`))return;
+ run(async()=>{const {path,sha,i,j}=cur,oldKey=key();
+ if(path){await api(path,{method:'DELETE',body:JSON.stringify({message:'삭제: '+path,sha,branch:BRANCH})});cur.path=null}
+ await changeNav(m=>m[i].children.splice(j,1));
+ drop(oldKey);$('ed').hidden=true;dirty=false;say('삭제했어요. 블로그에는 몇 분 뒤 반영돼요.')})};
 $('addcat').onclick=()=>{const t=prompt('새 카테고리 이름');if(t)run(async()=>{await changeNav(m=>m.push({title:t,children:[]}));say('추가했어요.')})};
-$('close').onclick=()=>{if(!dirty||confirm('저장하지 않은 내용을 버릴까요?')){$('ed').hidden=true;dirty=false}};
-function preview(){const math=[];
- const src=$('body').value.replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(all,code,block,line)=>code?code:'@@M'+(math.push([block||line,!!block])-1)+'@@');
+$('close').onclick=()=>{const had=dirty;keep();cloudKeep();$('ed').hidden=true;dirty=false;if(had)say('임시 저장했어요. 다시 열면 이어서 쓸 수 있어요.')};
+function render1(text){
+const math=[];
+ const src=text.replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(all,code,block,line)=>code?code:'@@M'+(math.push([block||line,!!block])-1)+'@@');
  const html=marked.parse(src).replace(/@@M(\d+)@@/g,(a,n)=>katex.renderToString(math[n][0],{displayMode:math[n][1],throwOnError:false}));
  const box=document.createElement('div');box.innerHTML=DOMPurify.sanitize(html,{ADD_TAGS:['iframe']});
  box.querySelectorAll('iframe').forEach(f=>{if(!/^\/demos\/[\w-]+\.html$/.test(f.getAttribute('src')||''))f.remove()});
- $('view').replaceChildren(...box.childNodes)}
-function tab(p){$('body').hidden=$('tools').hidden=p;$('view').hidden=!p;if(p)preview();else $('view').textContent=''}
+ box.querySelectorAll('a').forEach(x=>x.onclick=e=>e.preventDefault());
+ return [...box.childNodes]}
+let blocks=[],active=null,live=true;
+function splitBlocks(text){const out=[];let cur=[],fence=false,math=false;
+ for(const l of text.replace(/\r/g,'').split('\n')){
+  if(/^\s*```/.test(l))fence=!fence;else if(!fence&&(l.split('$$').length-1)%2)math=!math;
+  if(!l.trim()&&!fence&&!math){if(cur.length)out.push(cur.join('\n'));cur=[]}else cur.push(l)}
+ if(cur.length)out.push(cur.join('\n'));return out}
+function sync(){$('body').value=blocks.map(b=>b.s).filter(x=>x.trim()).join('\n\n')}
+function fit(t){const y=scrollY;t.style.height='auto';t.style.height=t.scrollHeight+4+'px';scrollTo(scrollX,y)}
+function shown(b){const d=document.createElement('div');d.className='blk';d.tabIndex=0;d.append(...render1(b.s));
+ d.onclick=()=>edit(b,d);d.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();edit(b,d)}};return d}
+function edit(b,d){const t=document.createElement('textarea');t.value=b.s;t.setAttribute('aria-label','문단 편집');d.replaceWith(t);active=t;
+ t.oninput=()=>{b.s=t.value;sync();dirty=true;fit(t)};
+ t.onblur=()=>{if(active===t)active=null;if(!t.isConnected)return;if(b.s.trim())t.replaceWith(shown(b));else{blocks=blocks.filter(x=>x!==b);t.remove()}};
+ fit(t);t.focus({preventScroll:true})}
+function addBlock(text){const b={s:text};blocks.push(b);const d=shown(b);$('view').lastChild.before(d);sync();edit(b,d)}
+function preview(){active=null;blocks=splitBlocks($('body').value).map(s=>({s}));
+ const add=document.createElement('div');add.className='add';add.tabIndex=0;add.textContent='+ 여기를 눌러 새 문단 쓰기';
+ add.onclick=()=>addBlock('');add.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addBlock('')}};
+ $('view').replaceChildren(...blocks.map(shown),add)}
+function grow(){fit($('body'))}
+function tab(p){live=p;$('body').hidden=p;$('view').hidden=!p;if(p)preview();else{$('view').textContent='';grow()}}
+function changed(){dirty=true;grow()}
 $('tabE').onclick=()=>tab(false);$('tabP').onclick=()=>tab(true);
-document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=$('body');t.setRangeText(b.dataset.t,t.selectionStart,t.selectionEnd,'end');t.focus();dirty=true});
-$('title').oninput=$('tags').oninput=$('body').oninput=()=>dirty=true;
-onbeforeunload=e=>{if(dirty)e.preventDefault()};
+document.querySelectorAll('[data-t]').forEach(b=>{b.onpointerdown=b.onmousedown=e=>e.preventDefault();b.onclick=()=>{
+ let t=live?active:$('body');
+ if(!t){addBlock(b.dataset.t.replace(/^\n|\n$/g,''));dirty=true;return}
+ t.setRangeText(b.dataset.t,t.selectionStart,t.selectionEnd,'end');t.focus({preventScroll:true});t.dispatchEvent(new Event('input'))}});
+$('title').oninput=$('tags').oninput=()=>dirty=true;$('body').oninput=changed;
+onbeforeunload=()=>keep();
 function start(){run(async()=>{nav=(await loadNav()).d;render();try{localStorage.setItem('gh',token)}catch(e){}
- $('token').value='';$('login').hidden=true;$('app').hidden=$('out').hidden=false;say('')})}
+ $('token').value='';$('login').hidden=true;$('app').hidden=$('out').hidden=false;say('');setTimeout(resume,0)})}
 $('in').onclick=()=>{token=$('token').value.trim();start()};
-$('out').onclick=()=>{if(dirty&&!confirm('저장하지 않은 내용을 버리고 로그아웃할까요?'))return;try{localStorage.removeItem('gh')}catch(e){}dirty=false;location.reload()};
+$('out').onclick=()=>{keep();try{localStorage.removeItem('gh')}catch(e){}dirty=false;location.reload()};
 if(token)start();
 </script></body></html>
