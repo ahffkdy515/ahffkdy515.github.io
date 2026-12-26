@@ -1,3 +1,68 @@
 <!-- start custom article footer snippet -->
+<style>
+.artifact{position:relative;display:flex;flex-direction:column;margin:1rem 0;border:1px solid #ddd;border-radius:14px;overflow:hidden;background:#fff}
+.artifact__bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid #ddd;color:#222;font-size:14px;line-height:1.4}
+.artifact__bar b{flex:1 1 160px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.artifact__bar button{margin:0;padding:5px 11px;border:0;border-radius:999px;background:#f1f1f1;color:#222;font:inherit;cursor:pointer}
+.artifact__bar button:hover{background:#e2e2e2}
+.artifact__bar button:focus-visible{outline:2px solid #1565c0}
+.artifact__tabs{display:flex;border-radius:999px;background:#e8e8e8;padding:2px}
+.artifact__tabs button{background:none}
+.artifact__tabs button[aria-pressed=true]{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.artifact__stage{position:relative;flex:1;min-height:0}
+.artifact__stage iframe{display:block;width:100%}
+.article__content .artifact .artifact__code{position:absolute;top:0;right:0;bottom:0;left:0;margin:0;padding:14px;overflow:auto;background:#1e1e1e;color:#e6e6e6;font:13px/1.6 Consolas,Menlo,monospace;white-space:pre;tab-size:2}
+.article__content .artifact .artifact__code[hidden]{display:none}
+.artifact--full{position:fixed;top:0;right:0;bottom:0;left:0;z-index:99999;margin:0;border:0;border-radius:0}
+.artifact:fullscreen{margin:0;border:0;border-radius:0}
+.artifact:fullscreen iframe,.artifact--full iframe{height:100%}
+</style>
+<script>
+document.querySelectorAll('.article__content iframe[src^="/demos/"]').forEach(function (frame) {
+  function make(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  function button(text, fn) { var b = make('button', '', text); b.type = 'button'; b.onclick = fn; return b; }
+  var src = frame.getAttribute('src'), code = null;
+  var box = make('div', 'artifact'), bar = make('div', 'artifact__bar'), stage = make('div', 'artifact__stage');
+  var name = make('b', '', frame.title || '시뮬레이터'), pre = make('pre', 'artifact__code'), tabs = make('div', 'artifact__tabs');
+  pre.hidden = true; pre.tabIndex = 0; pre.textContent = '코드를 불러오는 중…';
 
+  function show(isCode) {
+    pre.hidden = !isCode; copy.hidden = !isCode;
+    codeTab.setAttribute('aria-pressed', isCode); viewTab.setAttribute('aria-pressed', !isCode);
+  }
+  var codeTab = button('코드', function () { show(true); }), viewTab = button('미리보기', function () { show(false); });
+  tabs.append(codeTab, viewTab);
+
+  var copy = button('복사', function () {
+    if (code === null) return;
+    navigator.clipboard.writeText(code).then(function () { copy.textContent = '복사됨'; }, function () { copy.textContent = '복사 실패'; })
+      .then(function () { setTimeout(function () { copy.textContent = '복사'; }, 1500); });
+  });
+  var save = button('내려받기', function () {
+    var a = make('a'); a.href = src; a.download = name.textContent.replace(/[\\/:*?"<>|]/g, ' ').trim() + '.html';
+    document.body.append(a); a.click(); a.remove();
+  });
+
+  function isFull() { return document.fullscreenElement === box || box.classList.contains('artifact--full'); }
+  function label() { full.textContent = isFull() ? '전체화면 닫기' : '전체화면'; }
+  function cover(on) { box.classList.toggle('artifact--full', on); document.documentElement.style.overflow = on ? 'hidden' : ''; label(); }
+  var full = button('전체화면', function () {
+    if (document.fullscreenElement === box) document.exitFullscreen();
+    else if (isFull()) cover(false);
+    else if (box.requestFullscreen) box.requestFullscreen().catch(function () { cover(true); });
+    else cover(true);
+  });
+  document.addEventListener('fullscreenchange', label);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && box.classList.contains('artifact--full')) cover(false); });
+
+  bar.append(name, tabs, copy, save, full);
+  frame.before(box); stage.append(frame, pre); box.append(bar, stage); show(false);
+
+  fetch(src).then(function (r) { if (!r.ok) throw Error(r.status); return r.text(); }).then(function (t) {
+    code = t; pre.textContent = t;
+    var title = new DOMParser().parseFromString(t, 'text/html').title.trim();
+    if (title) name.textContent = title;
+  }).catch(function () { pre.textContent = '코드를 불러오지 못했어요.'; });
+});
+</script>
 <!-- end custom article footer snippet -->
