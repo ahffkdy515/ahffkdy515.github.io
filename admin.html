@@ -19,7 +19,7 @@ button{font:inherit;cursor:pointer;padding:3px 10px}[hidden]{display:none!import
 #del{color:#b00020}
 #ed.drop{outline:3px dashed #1565c0;outline-offset:-6px}.wait{padding:24px;text-align:center;color:#555;background:#f2f2f2;border-radius:6px}
 dialog{border:0;border-radius:10px;padding:20px;width:min(360px,85vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog p{white-space:pre-line;overflow-wrap:anywhere}#dt{outline:0}dialog>div{flex-wrap:wrap}dialog>div{display:flex;justify-content:flex-end;gap:8px}dialog>div>button{padding:6px 16px;border:1px solid #aaa;border-radius:6px;background:#f5f5f5}#ok{background:#e1f5fe;border:2px solid #1565c0}
+dialog p{white-space:pre-line}dialog>div{display:flex;justify-content:flex-end;gap:8px}dialog>div>button{padding:6px 16px;border:1px solid #aaa;border-radius:6px;background:#f5f5f5}#ok{background:#e1f5fe;border:2px solid #1565c0}
 #eqd{width:min(680px,94vw);box-sizing:border-box}#eqd math-field{display:block;font-size:24px;border:1px solid #999;border-radius:6px;padding:8px;margin:10px 0}
 #eqp{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px}#eqp button{padding:4px 9px;min-width:40px;font-size:14px}
 #eqf{display:block!important}#eqkb{display:block!important;position:relative;height:0}#eqd math-field::part(menu-toggle){display:none}
@@ -38,7 +38,7 @@ dialog p{white-space:pre-line;overflow-wrap:anywhere}#dt{outline:0}dialog>div{fl
 <div id="stick"><div class="bar" id="tools"><button data-t="&#10;# 대제목&#10;"># 대제목</button><button data-t="&#10;## 중제목&#10;">## 중제목</button><button data-t="&#10;### 소제목&#10;">### 소제목</button><button data-t="**굵은 글씨**">굵게</button><button data-t="&#10;- 항목&#10;">목록</button><button id="eq">수식 편집기</button></div>
 <div class="bar"><button id="tabP">보면서 쓰기</button><button id="tabE">원문 보기</button></div></div>
 <div id="panes"><textarea id="body" aria-label="본문"></textarea><div id="view" hidden></div></div><button id="save">저장</button> <button id="del">삭제</button> <button id="close">닫기</button><span id="auto" role="status"></span></section></main>
-<dialog id="dlg"><b id="dt" tabindex="-1"></b><p id="dm"></p><div><button id="no"></button><button id="both" hidden>둘 다 남기기</button><button id="ok"></button></div></dialog>
+<dialog id="dlg"><b id="dt"></b><p id="dm"></p><div><button id="no"></button><button id="ok"></button></div></dialog>
 <dialog id="eqd" aria-label="수식 편집기"><b>수식 편집기</b> <button id="eqpen">✍ 손으로 쓰기</button><div id="eqf"></div><div id="eqkb"></div><div id="eqp"></div>
 <label>LaTeX 코드<textarea id="eqx" spellcheck="false"></textarea></label>
 <div id="eqo"><label><input type="radio" name="eqk" id="eqb"> 가운데 따로</label><label><input type="radio" name="eqk" id="eqi"> 문장 속</label><label id="eqn">번호 <input id="eqt" placeholder="없음"></label></div>
@@ -55,100 +55,41 @@ const REPO='ahffkdy515/ahffkdy515.github.io',BRANCH='master',NAV='_data/navigati
 const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
 let token='',nav=null,cur=null,dirty=false,busy=false;
 try{token=localStorage.getItem('gh')||''}catch(e){}
-function ask(title,msg,ok='확인',no='취소',both=false){$('both').hidden=!both;return new Promise(res=>{const d=$('dlg');$('dt').textContent=title;$('dm').textContent=msg;$('ok').textContent=ok;$('no').textContent=no;
- let answer=null;$('ok').onclick=()=>{answer=true;d.close()};$('no').onclick=()=>{answer=false;d.close()};$('both').onclick=()=>{answer='both';d.close()};d.onclose=()=>res(answer);d.showModal();$(both?'dt':'ok').focus()})}
+function ask(title,msg,ok='확인',no='취소'){return new Promise(res=>{const d=$('dlg');$('dt').textContent=title;$('dm').textContent=msg;$('ok').textContent=ok;$('no').textContent=no;
+ let answer=null;$('ok').onclick=()=>{answer=true;d.close()};$('no').onclick=()=>{answer=false;d.close()};d.onclose=()=>res(answer);d.showModal();$('ok').focus()})}
 const snap=()=>JSON.stringify({title:$('title').value,tags:$('tags').value,body:$('body').value});
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8),key=()=>cur.key;
-let last='',lastUp=0,lastInput=0,chain=Promise.resolve();
+const key=()=>'draft:'+(cur.path||`new:${nav.math[cur.i].title}:${cur.j??''}`);
+let last='',lastCloud='',chain=Promise.resolve();
 let dev='';try{dev=localStorage.getItem('dev')||Math.random().toString(36).slice(2);localStorage.setItem('dev',dev)}catch(e){}
-const now=()=>JSON.parse(snap()),only=x=>({title:x.title||'',tags:x.tags||'',body:x.body||''});
-const paras=t=>splitBlocks(t||''),same=(a,b)=>!!a&&!!b&&(a.title||'')===(b.title||'')&&(a.tags||'')===(b.tags||'')&&paras(a.body).join('\n\n')===paras(b.body).join('\n\n');
-const data=()=>({...now(),sha:cur.sha,time:Date.now(),dev,cat:cur.cat,j:cur.j,url:cur.url,path:cur.path||undefined});
-function keep(){if(!cur||!dirty||$('ed').hidden)return;const text=snap();if(text===last)return;
- try{localStorage.setItem(key(),JSON.stringify({...data(),base:cur.base,seen:cur.rid}));last=text;$('auto').textContent='임시 저장됨 '+new Date().toLocaleTimeString()}
+const data=()=>({...JSON.parse(snap()),sha:cur.sha,time:Date.now(),dev,cat:nav.math[cur.i].title,j:cur.j,url:cur.url});
+function keep(){if(!cur||!dirty||$('ed').hidden)return;const now=snap();if(now===last)return;
+ try{localStorage.setItem(key(),JSON.stringify(data()));last=now;$('auto').textContent='임시 저장됨 '+new Date().toLocaleTimeString()}
  catch(e){$('auto').textContent='임시 저장 실패'}}
-const gh=(p,opt={})=>fetch(`https://api.github.com/repos/${REPO}/${p}`,{...opt,cache:'no-store',headers:{...opt.headers,Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+const gh=(p,opt={})=>fetch(`https://api.github.com/repos/${REPO}/${p}`,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
 async function ok(r){if(!r.ok)throw Error('GitHub 오류 '+r.status);return r.json()}
-let seenFile=null,branchReady=false;
-async function readDrafts(){const r=await gh('contents/drafts.json?ref=drafts',seenFile?{headers:{'If-None-Match':seenFile.tag}}:{});if(r.status===404)return {all:{}};
- if(r.status===304)return {sha:seenFile.sha,all:JSON.parse(seenFile.text)};
- const j=await ok(r),text=new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt(0))),tag=r.headers.get('ETag');
- seenFile=tag?{tag,sha:j.sha,text}:null;return {sha:j.sha,all:JSON.parse(text)}}
-async function ensureBranch(){if(branchReady)return;const r=await gh('git/ref/heads/drafts');if(r.status!==404)await ok(r);
- else{const m=await ok(await gh('git/ref/heads/'+BRANCH));await ok(await gh('git/refs',{method:'POST',body:JSON.stringify({ref:'refs/heads/drafts',sha:m.object.sha})}))}branchReady=true}
-/* 다른 기기가 먼저 썼으면(sha 불일치) false를 돌려주므로 다시 읽고 합쳐야 한다. */
-async function putDrafts(all,sha){await ensureBranch();for(const k in all)if(all[k].done&&Date.now()-all[k].time>3*864e5)delete all[k];
- let t='';new TextEncoder().encode(JSON.stringify(all)).forEach(b=>t+=String.fromCharCode(b));
- const r=await gh('contents/drafts.json',{method:'PUT',body:JSON.stringify({message:'임시 저장',content:btoa(t),sha,branch:'drafts'})});
- if(r.status===409||r.status===422)return false;await ok(r);return true}
-const wait=ms=>new Promise(f=>setTimeout(f,ms));
-function queue(job){const p=chain.then(job).catch(e=>{$('auto').textContent='다른 기기와 동기화 실패: '+e.message;return false});chain=p;return p}
-const cloud=fn=>queue(async()=>{for(let n=0;n<5;n++){const {all,sha}=await readDrafts(),before=JSON.stringify(all);fn(all);if(JSON.stringify(all)===before||await putDrafts(all,sha))return true;await wait(300*(n+1))}throw Error('잠시 뒤 다시 시도할게요.')});
-const ridOf=e=>e.rid||'old'+e.time+e.dev;
-function common(a,b){const n=a.length,m=b.length,t=Array.from({length:n+1},()=>new Uint16Array(m+1)),out=new Map();
- for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)t[i][j]=a[i]===b[j]?t[i+1][j+1]+1:Math.max(t[i+1][j],t[i][j+1]);
- for(let i=0,j=0;i<n&&j<m;)if(a[i]===b[j])out.set(i++,j++);else if(t[i+1][j]>=t[i][j+1])i++;else j++;return out}
-async function clash(what,mine,other){const cutText=t=>!t?'(지움)':t.length>250?t.slice(0,250)+'…':t;
- return ask('두 기기에서 같은 '+what+' 고쳤어요',`[이 기기]\n${cutText(mine)}\n\n[다른 기기]\n${cutText(other)}\n\n어느 쪽을 남길까요?`,'이 기기 내용','다른 기기 내용',true)}
-async function merge3(b,l,r){const field=async(k,what)=>{if(l[k]===r[k]||r[k]===b[k])return l[k];if(l[k]===b[k])return r[k];const a=await clash(what,l[k],r[k]);return a===true?l[k]:a===false?r[k]:[l[k],r[k]].filter(Boolean).join(k==='tags'?', ':' / ')};
- const title=await field('title','제목을'),tags=await field('tags','태그를');
- const B=paras(b.body),L=paras(l.body),R=paras(r.body),eq=(x,y)=>x.length===y.length&&x.every((v,i)=>v===y[i]);
- if(eq(L,R)||eq(R,B))return {title,tags,body:l.body};if(eq(L,B))return {title,tags,body:r.body};
- const ml=common(B,L),mr=common(B,R),out=[];let i=0,x=0,y=0;
- const part=async(p,q,w)=>{if(eq(q,w)||eq(w,p))return out.push(...q);if(eq(q,p))return out.push(...w);if(!p.length)return out.push(...w,...q);
-  if(p.length>1&&p.length===q.length&&p.length===w.length){for(let n=0;n<p.length;n++)await part([p[n]],[q[n]],[w[n]]);return}
-  const a=await clash('문단을',q.join('\n\n'),w.join('\n\n'));out.push(...(a===true?q:a===false?w:[...q,...w]))};
- for(let n=0;n<=B.length;n++)if(n===B.length||(ml.has(n)&&mr.has(n))){const u=n===B.length?L.length:ml.get(n),v=n===B.length?R.length:mr.get(n);
-  await part(B.slice(i,n),L.slice(x,u),R.slice(y,v));if(n<B.length)out.push(B[n]);i=n+1;x=u+1;y=v+1}
- return {title,tags,body:out.join('\n\n')}}
-function patchView(texts){const view=$('view'),els=new Map(blocks.map((b,i)=>[b,view.children[i]])),at=blocks.findIndex(b=>els.get(b)===active),ab=active?blocks[at]:null;let next=null;
- const pool=new Map();for(const b of blocks)if(b!==ab){if(!pool.has(b.s))pool.set(b.s,[]);pool.get(b.s).push(b)}
- const take=t=>pool.get(t)?.shift()||{s:t};
- if(ab){const mine=paras(ab.s),before=blocks.slice(0,at).flatMap(b=>paras(b.s)),want=before.length;let hit=-1;
-  if(mine.length){for(let i=0;i+mine.length<=texts.length;i++)if(mine.every((m,k)=>texts[i+k]===m)&&(hit<0||Math.abs(i-want)<Math.abs(hit-want)))hit=i}
-  else hit=before.length?texts.lastIndexOf(before[before.length-1])+1:0;
-  if(hit>=0)next=[...texts.slice(0,hit).map(take),ab,...texts.slice(hit+mine.length).map(take)];else active=null}
- next=next||texts.map(take);
- for(const [b,el] of els)if(!next.includes(b))el.remove();
- next.forEach((b,i)=>{const el=els.get(b)||shown(b);if(view.children[i]!==el)view.children[i].before(el)});blocks=next;sync()}
-function apply(c){for(const k of ['title','tags'])if($(k).value!==c[k])$(k).value=c[k];
- if(paras(c.body).join('\n\n')===paras($('body').value).join('\n\n'))return;
- if(live){patchView(paras(c.body));return}
- const t=$('body'),old=t.value,a=t.selectionStart,z=t.selectionEnd;let n=0;while(n<old.length&&old[n]===c.body[n])n++;
- const end=c.body.trimEnd().length-old.trimEnd().length,move=p=>p<=n?p:Math.max(n,p+end);t.value=c.body;t.setSelectionRange(move(a),move(z));grow()}
-async function refreshNav(){nav=(await loadNav()).d;render();cur.i=Math.max(0,nav.math.findIndex(c=>c.title===cur.cat));const j=(nav.math[cur.i].children||[]).findIndex(c=>c.url===cur.url);cur.j=j<0?undefined:j;$('del').hidden=j<0}
-async function pull(e){cur.rid=ridOf(e);last='';
- if(e.done==='drop')return;
- if(e.done==='gone'){try{localStorage.removeItem(key())}catch(x){}
-  if(!dirty){$('ed').hidden=true;cur=null;nav=(await loadNav()).d;render();say('다른 기기에서 이 글을 삭제했어요.');return true}
-  Object.assign(cur,{path:null,url:undefined,sha:undefined,j:undefined,key:`draft:new:${uid()}`,seen:new Set(),base:{title:'',tags:'',body:''},rid:null});$('del').hidden=true;say('다른 기기에서 이 글을 삭제했어요. 저장하면 새 글로 올라가요.');await refreshNav();return true}
- let mine,merged;do{mine=now();merged=await merge3(cur.base,mine,only(e))}while(!same(mine,now()));apply(merged);cur.base=only(e);dirty=e.done==='saved'?!same(now(),e):true;
- if(!same(mine,now()))$('auto').textContent='다른 기기에서 고친 내용을 가져왔어요 '+new Date().toLocaleTimeString();
- if(e.done==='saved'){cur.sha=e.sha;const old=key();
-  if(!cur.path){Object.assign(cur,{path:e.path,url:e.url,cat:e.cat||cur.cat,key:'draft:'+e.path,seen:new Set(),rid:null});try{localStorage.removeItem(old)}catch(x){}await refreshNav();say('다른 기기에서 이 글을 저장했어요.');return true}
-  say('다른 기기에서 이 글을 저장했어요.')}}
-function syncDraft({force=false,done}={}){const post=cur;return queue(async()=>{if(!post||cur!==post||$('ed').hidden)return true;
- for(let n=0;n<6;n++){const {all,sha}=await readDrafts();if(cur!==post)return true;
-  if(!force&&(busy||document.querySelector('dialog[open]')||(!live&&Date.now()-lastInput<1500)))return true;
-  let e=all[key()];
-  if(e&&!cur.seen.has(ridOf(e))){cur.seen.add(ridOf(e));if(cur.sent?.rid===e.rid){cur.base=cur.sent.c;cur.rid=e.rid}else if(await pull(e))return true}
-  const mine=now();if(!done&&(!dirty||(e&&same(mine,e))))return true;
-  if(!force&&Date.now()-lastUp<10000)return true;
-  const rid=uid();cur.sent={rid,c:only(mine)};all[key()]={...data(),rid,done};lastUp=Date.now();
-  if(await putDrafts(all,sha)){cur.seen.add(rid);cur.rid=rid;cur.base=only(mine);last='';$('auto').textContent='클라우드에 임시 저장됨 '+new Date().toLocaleTimeString();return true}
-  await wait(300*(n+1)+Math.random()*300)}
- throw Error('다른 기기와 저장이 겹쳤어요. 잠시 뒤 다시 할게요.')})}
-const isNew=(k,d)=>k.startsWith('draft:new:')&&!d.path;
-function localDrafts(){const out={};try{for(const k of Object.keys(localStorage))if(k.startsWith('draft:'))try{out[k]=JSON.parse(localStorage.getItem(k))}catch(e){}}catch(e){}return out}
+async function readDrafts(){const r=await gh('contents/drafts.json?ref=drafts');if(r.status===404)return {all:{}};
+ const j=await ok(r);const all=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt(0))));
+ for(const k in all)if(all[k].done)delete all[k]; /* 이미 게시된 글의 동기화 기록 */
+ return {sha:j.sha,all}}
+async function ensureBranch(){const r=await gh('git/ref/heads/drafts');if(r.status!==404)return ok(r);
+ const m=await ok(await gh('git/ref/heads/'+BRANCH));await ok(await gh('git/refs',{method:'POST',body:JSON.stringify({ref:'refs/heads/drafts',sha:m.object.sha})}))}
+function cloud(fn){const job=chain.then(async()=>{await ensureBranch();
+ for(let n=0;;n++){const {all,sha}=await readDrafts(),before=JSON.stringify(all);fn(all);if(JSON.stringify(all)===before)return true;
+  let t='';new TextEncoder().encode(JSON.stringify(all)).forEach(b=>t+=String.fromCharCode(b));
+  const r=await gh('contents/drafts.json',{method:'PUT',body:JSON.stringify({message:'임시 저장',content:btoa(t),sha,branch:'drafts'})});
+  if(r.status!==409||n>1){await ok(r);return true}}}).catch(e=>{$('auto').textContent='다른 기기용 임시 저장 실패: '+e.message;return false});
+ chain=job;return job}
+function cloudKeep(){if(!cur||!dirty||$('ed').hidden)return;const now=snap();if(now===lastCloud)return;
+ const k=key(),d=data();lastCloud=now;cloud(all=>all[k]=d).then(done=>{if(done)$('auto').textContent='클라우드에 임시 저장됨 '+new Date().toLocaleTimeString();else lastCloud=''})}
+function drop(k){try{localStorage.removeItem(k)}catch(e){}cloud(all=>{delete all[k]})}
 async function resume(){let all;try{all=(await readDrafts()).all}catch(e){return say('다른 기기의 임시 글을 확인하지 못했어요. '+e.message)}
- const hit=Object.entries(all).filter(([,x])=>x.dev!==dev&&!x.done).sort((a,b)=>b[1].time-a[1].time)[0];if(!hit)return;const [k,d]=hit;
+ const d=Object.values(all).filter(x=>x.dev!==dev).sort((a,b)=>b.time-a.time)[0];if(!d)return;
  const i=nav.math.findIndex(c=>c.title===d.cat);if(i<0)return;
  if(!await ask('다른 기기에서 쓰던 글',`'${d.title||'제목 없음'}'\n${new Date(d.time).toLocaleString()}\n이어서 쓰시겠습니까?`,'이어서 쓰기','나중에'))return;
  let j=d.j;if(d.url){const n=(nav.math[i].children||[]).findIndex(c=>c.url===d.url&&d.url!=='/');if(n>=0)j=n}
- open({i,j,url:d.url,title:d.title,resume:k})}
-setInterval(keep,1000);let ticking=false;
-setInterval(async()=>{if(ticking||busy||!cur||$('ed').hidden||document.hidden||document.querySelector('dialog[open]'))return;ticking=true;await syncDraft();ticking=false},5000);
-document.addEventListener('visibilitychange',()=>{keep();if(cur&&!$('ed').hidden&&!busy&&!document.querySelector('dialog[open]'))syncDraft({force:document.hidden&&dirty})});
+ open({i,j,url:d.url,title:d.title,resume:true})}
+setInterval(keep,1000);setInterval(cloudKeep,30000);
+document.addEventListener('visibilitychange',()=>{keep();if(document.visibilityState==='hidden')cloudKeep()});
 async function api(path,opt={}){
  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}${opt.method?'':'?ref='+BRANCH}`,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
  if(!r.ok)throw Error(`GitHub 오류 ${r.status}: ${(await r.json().catch(()=>({}))).message||''}`);
@@ -164,58 +105,45 @@ function btn(label,name,fn){const b=document.createElement('button');b.textConte
 function row(text,cls,...bs){const d=document.createElement('div');d.className='row '+cls;const s=document.createElement('span');s.textContent=text;d.append(s,...bs);$('list').append(d)}
 function render(){$('list').textContent='';nav.math.forEach((c,i)=>{
  c.children=c.children||[];
- row(c.title,'cat',btn('✎','카테고리 이름 수정',()=>{const t=prompt('카테고리 이름',c.title);if(t)run(async()=>{const old=c.title;await changeNav(m=>{if(m[i]?.title!==old)throw Error('다른 곳에서 카테고리가 바뀌었어요. 새로고침한 뒤 다시 시도하세요.');m[i].title=t});if(cur&&cur.cat===old)cur.cat=t;say('저장했어요.')})}),btn('+','새 글',()=>open({i})),btn('🗑','카테고리 삭제',()=>delCat(i)));
+ row(c.title,'cat',btn('✎','카테고리 이름 수정',()=>{const t=prompt('카테고리 이름',c.title);if(t)run(async()=>{await changeNav(m=>m[i].title=t);say('저장했어요.')})}),btn('+','새 글',()=>open({i})),btn('🗑','카테고리 삭제',()=>delCat(i)));
  c.children.forEach((p,j)=>row(p.title,'',btn('✎','글 수정',()=>open({i,j,url:p.url,title:p.title}))))})}
 function delCat(i){run(async()=>{const c=nav.math[i],n=c.children.length;
  if(n)return say(`'${c.title}'에 글이 ${n}개 있어요. 글을 먼저 삭제해야 카테고리를 삭제할 수 있어요.`);
  const editing=()=>cur&&!$('ed').hidden;
  if(editing()&&cur.i===i)return say('이 카테고리에서 쓰고 있는 글을 먼저 저장하거나 닫아 주세요.');
- const draft=[localDrafts(),(await readDrafts()).all].some(x=>Object.entries(x).some(([k,d])=>isNew(k,d)&&!d.done&&d.cat===c.title));
+ const k=`draft:new:${c.title}:`;let draft=null;try{draft=localStorage.getItem(k)}catch(e){}
+ if(!draft)draft=(await readDrafts()).all[k];
  if(!await ask('확인',`'${c.title}'\n카테고리를 정말 삭제하시겠습니까?`+(draft?'\n여기서 쓰다 만 임시 저장 글은 다시 열 수 없게 됩니다.':''),'삭제'))return say('');
  await changeNav(m=>{if(m[i]?.title!==c.title||(m[i].children||[]).length)throw Error('다른 곳에서 카테고리가 바뀌었어요. 새로고침한 뒤 다시 시도하세요.');m.splice(i,1)});
  if(editing()&&cur.i>i)cur.i--;
  say('카테고리를 삭제했어요. 블로그에는 몇 분 뒤 반영돼요.')})}
 function split(t){const m=t.replace(/\r/g,'').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);return m?{fm:load(m[1])||{},body:m[2].replace(/^\n/,'')}:{fm:{},body:t}}
-function open(o){keep();run(async()=>{if(cur&&dirty&&!$('ed').hidden)await syncDraft({force:true});
- const m=(o.url||'').match(/^\/(\d{4})\/(\d\d)\/(\d\d)\/(.+)\.html$/),post={...o,cat:nav.math[o.i].title,fm:{},path:null};let pub={title:o.title||'',tags:'',body:''};
- if(m){post.path=`_posts/${m[1]}-${m[2]}-${m[3]}-${m[4]}.md`;const f=await read(post.path),s=split(f.text);Object.assign(post,{sha:f.sha,fm:s.fm});pub={title:s.fm.title||o.title||'',tags:[].concat(s.fm.tags||[]).join(', '),body:s.body}}
- else if(o.resume)pub.title='';
- const mine=localDrafts();let all={},online=true;try{all=(await readDrafts()).all}catch(e){online=false}
- const pick=k=>{let l=mine[k];const c=all[k],up=c&&!c.done?c:null;
-  if(l&&l.base&&online&&same(l,l.base)){if(!up)try{localStorage.removeItem(k)}catch(e){}l=null}
-  if(l&&up&&!l.base&&up.time>l.time)l=null;return l?{k,d:l,local:true}:up?{k,d:up}:null};
- const keys=post.path?['draft:'+post.path]:o.resume?[o.resume]:[...new Set([...Object.keys(mine),...Object.keys(all)])].filter(k=>{const d=mine[k]||all[k];return isNew(k,d)&&d.cat===post.cat&&d.j===post.j});
- const hit=keys.map(pick).filter(Boolean).sort((a,b)=>b.d.time-a.d.time)[0];let use=!!hit;
- if(hit&&!o.resume){const a=await ask('임시 저장된 글',(hit.d.sha!==post.sha?'임시 저장 뒤에 게시된 글이 바뀌었어요.\n':'')+`'${hit.d.title||'제목 없음'}'\n이어서 쓸까요?`,'불러오기','버리기');
-  if(a===null){$('ed').hidden=true;cur=null;dirty=false;return say('')}
-  if(!a){use=false;try{localStorage.removeItem(hit.k)}catch(e){}cloud(x=>{if(x[hit.k])x[hit.k].done='drop'})}}
- const was=post.path?all[keys[0]]:null;
- post.key=use?hit.k:post.path?keys[0]:'draft:new:'+uid();post.base=pub;post.rid=null;
- if(use&&hit.local){post.base=hit.d.base||pub;post.rid=hit.d.seen||null}else if(use){post.base=only(hit.d);post.rid=ridOf(hit.d)}else if(was)post.rid=ridOf(was);
- post.seen=new Set(post.rid?[post.rid]:[]);cur=post;const c=use?only(hit.d):pub;
- $('title').value=c.title;$('tags').value=c.tags;$('body').value=c.body;$('ed').hidden=false;$('del').hidden=cur.j===undefined;$('auto').textContent='';dirty=use;
+function open(o){keep();cloudKeep();
+ run(async()=>{const m=(o.url||'').match(/^\/(\d{4})\/(\d\d)\/(\d\d)\/(.+)\.html$/);
+ cur={...o,fm:{},path:null};let body='';
+ if(m){cur.path=`_posts/${m[1]}-${m[2]}-${m[3]}-${m[4]}.md`;const f=await read(cur.path),s=split(f.text);Object.assign(cur,{sha:f.sha,fm:s.fm});body=s.body}
+ $('title').value=cur.fm.title||o.title||'';$('tags').value=[].concat(cur.fm.tags||[]).join(', ');$('body').value=body;$('ed').hidden=false;$('del').hidden=cur.j===undefined;$('auto').textContent='';dirty=false;
+ let d=null;try{d=JSON.parse(localStorage.getItem(key()))}catch(e){}
+ try{const c=(await readDrafts()).all[key()];if(c&&(!d||c.time>(d.time||0)))d=c}catch(e){}
+ lastCloud='';
+ if(d){const yes=o.resume?true:await ask('임시 저장된 글',(d.sha!==cur.sha?'임시 저장 뒤에 게시된 글이 바뀌었어요.\n':'')+'이어서 쓸까요?','불러오기','버리기');
+  if(yes){$('title').value=d.title;$('tags').value=d.tags;$('body').value=d.body;dirty=true}else if(yes===false)drop(key())}
  last=snap();tab(true);say(m?'글을 불러왔어요.':'새 글을 쓰세요.')})}
-$('save').onclick=()=>run(async()=>{if(!$('title').value.trim())return say('제목을 입력하세요.');
- await syncDraft({force:true});if(!cur||$('ed').hidden)return;say('처리 중…');
- const title=$('title').value.trim();let {path,url,sha}=cur;const cat=cur.cat,before=now(),oldKey=key(),isFirst=!path;
- if(isFirst){const d=new Date().toISOString().slice(0,10),slug='post-'+Date.now();path=`_posts/${d}-${slug}.md`;url=`/${d.replace(/-/g,'/')}/${slug}.html`}
- else{const f=await read(path);if(f.sha!==sha&&!await ask('확인','게시된 글이 다른 곳에서 바뀌었어요.\n지금 화면의 내용으로 덮어쓸까요?','덮어쓰기'))return say('저장하지 않았어요.');sha=f.sha}
- const fm={layout:'article',...cur.fm,title,tags:before.tags.split(',').map(t=>t.trim()).filter(Boolean),mathjax:true,aside:{toc:true},sidebar:{nav:'math'}};
- const r=await write(path,`---\n${dump(fm)}---\n\n${before.body}\n`,sha);
- const oldUrl=cur.url;Object.assign(cur,{path,url,sha:r.content.sha,fm});
- await changeNav(m=>{let c=m[cur.i]?.title===cat?m[cur.i]:m.find(x=>x.title===cat);if(!c)m.push(c={title:cat,children:[]});c.children=c.children||[];
-  let j=c.children.findIndex(x=>x.url===url);if(j<0&&cur.j!==undefined&&oldUrl!==url&&c.children[cur.j]?.url===oldUrl)j=cur.j;if(j<0)j=c.children.length;c.children[j]={title,url};cur.i=m.indexOf(c);cur.j=j});
- $('del').hidden=false;await syncDraft({force:true,done:'saved'});
- if(isFirst)Object.assign(cur,{key:'draft:'+path,seen:new Set(),rid:null});
- try{localStorage.removeItem(oldKey)}catch(e){}dirty=!same(now(),before);last='';if(dirty)keep();else $('auto').textContent='';say('저장했어요. 블로그에는 몇 분 뒤 반영돼요.')});
+$('save').onclick=()=>run(async()=>{const title=$('title').value.trim();if(!title)return say('제목을 입력하세요.');
+ let {path,url,sha,i,j}=cur;const before=snap(),oldKey=key();const isNew=!path;
+ if(isNew){const d=new Date().toISOString().slice(0,10),slug='post-'+Date.now();path=`_posts/${d}-${slug}.md`;url=`/${d.replace(/-/g,'/')}/${slug}.html`}
+ const fm={layout:'article',...cur.fm,title,tags:$('tags').value.split(',').map(t=>t.trim()).filter(Boolean),mathjax:true,aside:{toc:true},sidebar:{nav:'math'}};
+ const r=await write(path,`---\n${dump(fm)}---\n\n${$('body').value}\n`,sha);
+ Object.assign(cur,{path,url,sha:r.content.sha,fm});
+ await changeNav(m=>{const list=m[i].children=m[i].children||[];if(j===undefined){j=list.length;list.push({title,url})}else list[j]={title,url}});
+ cur.j=j;$('del').hidden=false;drop(oldKey);dirty=snap()!==before;last='';if(dirty)keep();else $('auto').textContent='';say('저장했어요. 블로그에는 몇 분 뒤 반영돼요.')});
 $('del').onclick=async()=>{if(!await ask('확인',`'${$('title').value}'\n글을 정말 삭제하시겠습니까?\n삭제하면 블로그에서도 사라집니다.`))return;
- run(async()=>{const {path,url,cat,j}=cur,oldKey=key();
- if(path){const f=await read(path);await api(path,{method:'DELETE',body:JSON.stringify({message:'삭제: '+path,sha:f.sha,branch:BRANCH})})}
- await changeNav(m=>{const c=m.find(x=>x.title===cat);const n=c?(c.children||[]).findIndex((x,k)=>x.url===url&&(path||k===j)):-1;if(n>=0)c.children.splice(n,1)});
- const gone={...data(),rid:uid(),done:'gone'};$('ed').hidden=true;cur=null;dirty=false;try{localStorage.removeItem(oldKey)}catch(e){}
- cloud(all=>{all[oldKey]=gone});say('삭제했어요. 블로그에는 몇 분 뒤 반영돼요.')})};
+ run(async()=>{const {path,sha,i,j}=cur,oldKey=key();
+ if(path){await api(path,{method:'DELETE',body:JSON.stringify({message:'삭제: '+path,sha,branch:BRANCH})});cur.path=null}
+ await changeNav(m=>m[i].children.splice(j,1));
+ drop(oldKey);$('ed').hidden=true;dirty=false;say('삭제했어요. 블로그에는 몇 분 뒤 반영돼요.')})};
 $('addcat').onclick=()=>{const t=prompt('새 카테고리 이름');if(t)run(async()=>{await changeNav(m=>m.push({title:t,children:[]}));say('추가했어요.')})};
-$('close').onclick=()=>busy?say('앞 작업이 끝난 뒤 다시 눌러 주세요.'):run(async()=>{const had=dirty;keep();const done=!had||await syncDraft({force:true});keep();$('ed').hidden=true;cur=null;dirty=false;say(!had?'':done?'클라우드에 임시 저장했어요. 다시 열면 이어서 쓸 수 있어요.':'이 기기에만 임시 저장했어요. 인터넷 연결을 확인하세요.')});
+$('close').onclick=()=>{const had=dirty;keep();cloudKeep();$('ed').hidden=true;dirty=false;if(had)say('임시 저장했어요. 다시 열면 이어서 쓸 수 있어요.')};
 function render1(text){
 const math=[];
  const src=text.replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(all,code,block,line)=>code?code:'@@M'+(math.push([block||line,!!block])-1)+'@@');
@@ -235,19 +163,19 @@ function splitBlocks(text){const out=[];let cur=[],fence=false,math=false;
 function sync(){$('body').value=blocks.map(b=>b.s).filter(x=>x.trim()).join('\n\n')}
 function fit(t){const y=scrollY;t.style.height='auto';t.style.height=t.scrollHeight+4+'px';scrollTo(scrollX,y)}
 function shown(b){const d=document.createElement('div');d.className='blk';d.tabIndex=0;d.append(...render1(b.s));
- d.onclick=()=>edit(b,d);d.onmousedown=e=>{if(active&&!e.button){e.preventDefault();edit(b,d)}};d.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();edit(b,d)}};return d}
+ d.onclick=()=>edit(b,d);d.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();edit(b,d)}};return d}
 function edit(b,d){const t=document.createElement('textarea');t.value=b.s;t.setAttribute('aria-label','문단 편집');d.replaceWith(t);active=t;
  t.oninput=()=>{b.s=t.value;sync();dirty=true;fit(t)};
  t.onblur=()=>{if(active===t)active=null;if(!t.isConnected)return;if(b.s.trim())t.replaceWith(shown(b));else{blocks=blocks.filter(x=>x!==b);t.remove()}};
  fit(t);t.focus({preventScroll:true})}
-function addBlock(text){if(!text&&active&&!active.value.trim())return active.focus();const b={s:text};blocks.push(b);const d=shown(b);$('view').lastChild.before(d);sync();edit(b,d)}
+function addBlock(text){const b={s:text};blocks.push(b);const d=shown(b);$('view').lastChild.before(d);sync();edit(b,d)}
 function preview(){active=null;blocks=splitBlocks($('body').value).map(s=>({s}));
  const add=document.createElement('div');add.className='add';add.tabIndex=0;add.textContent='+ 여기를 눌러 새 문단 쓰기';
- add.onclick=()=>addBlock('');add.onmousedown=e=>{if(active&&!e.button){e.preventDefault();addBlock('')}};add.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addBlock('')}};
+ add.onclick=()=>addBlock('');add.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addBlock('')}};
  $('view').replaceChildren(...blocks.map(shown),add)}
 function grow(){fit($('body'))}
 function tab(p){live=p;$('body').hidden=p;$('view').hidden=!p;if(p)preview();else{$('view').textContent='';grow()}}
-function changed(){dirty=true;lastInput=Date.now();grow()}
+function changed(){dirty=true;grow()}
 $('tabE').onclick=()=>tab(false);$('tabP').onclick=()=>tab(true);
 document.querySelectorAll('[data-t]').forEach(b=>{b.onpointerdown=b.onmousedown=e=>e.preventDefault();b.onclick=()=>{
  let t=live?active:$('body');
@@ -365,6 +293,6 @@ onbeforeunload=()=>keep();
 function start(){run(async()=>{nav=(await loadNav()).d;render();try{localStorage.setItem('gh',token)}catch(e){}
  $('token').value='';$('login').hidden=true;$('app').hidden=$('out').hidden=false;say('');setTimeout(resume,0)})}
 $('in').onclick=()=>{token=$('token').value.trim();start()};
-$('out').onclick=async()=>{keep();if(cur&&dirty&&!$('ed').hidden)await syncDraft({force:true});keep();try{localStorage.removeItem('gh');localStorage.removeItem('gem')}catch(e){}dirty=false;location.reload()};
+$('out').onclick=()=>{keep();try{localStorage.removeItem('gh');localStorage.removeItem('gem')}catch(e){}dirty=false;location.reload()};
 if(token)start();
 </script></body></html>
