@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline' https://cdnjs.cloudflare.com;style-src 'unsafe-inline' https://cdnjs.cloudflare.com;font-src https://cdnjs.cloudflare.com;frame-src 'self';img-src 'self' https:;connect-src https://api.github.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;style-src 'unsafe-inline' https://cdnjs.cloudflare.com;font-src 'self' https://cdnjs.cloudflare.com;frame-src 'self';img-src 'self' https:;connect-src https://api.github.com">
 <title>블로그 편집</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <style>
@@ -19,7 +19,12 @@ button{font:inherit;cursor:pointer;padding:3px 10px}[hidden]{display:none!import
 #del{color:#b00020}
 #ed.drop{outline:3px dashed #1565c0;outline-offset:-6px}.wait{padding:24px;text-align:center;color:#555;background:#f2f2f2;border-radius:6px}
 dialog{border:0;border-radius:10px;padding:20px;width:min(360px,85vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog p{white-space:pre-line}dialog div{display:flex;justify-content:flex-end;gap:8px}dialog button{padding:6px 16px;border:1px solid #aaa;border-radius:6px;background:#f5f5f5}#ok{background:#e1f5fe;border:2px solid #1565c0}
+dialog p{white-space:pre-line}dialog>div{display:flex;justify-content:flex-end;gap:8px}dialog>div>button{padding:6px 16px;border:1px solid #aaa;border-radius:6px;background:#f5f5f5}#ok{background:#e1f5fe;border:2px solid #1565c0}
+#eqd{width:min(680px,94vw);box-sizing:border-box}#eqd math-field{display:block;font-size:24px;border:1px solid #999;border-radius:6px;padding:8px;margin:10px 0}
+#eqp{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px}#eqp button{padding:4px 9px;min-width:40px;font-size:14px}
+#eqf{display:block!important}#eqkb{display:block!important;position:relative;height:0}#eqd math-field::part(menu-toggle){display:none}
+#eqd textarea{height:70px;font-family:Consolas,Menlo,monospace;font-size:14px}#eqo{flex-wrap:wrap;align-items:center;justify-content:flex-start!important;margin-bottom:10px}#eqo input{width:auto;margin:0}#eqt{width:70px!important}#eqe{color:#b00020;margin:0 0 8px}
+#eqok{background:#e1f5fe!important;border:2px solid #1565c0!important}
 #auto{color:#666;margin-left:8px;font-size:13px}
 </style></head><body>
 <header><b>블로그 편집</b><button id="out" hidden>로그아웃</button></header>
@@ -27,10 +32,14 @@ dialog p{white-space:pre-line}dialog div{display:flex;justify-content:flex-end;g
 <section id="login"><label>GitHub 토큰<input id="token" type="password"></label><button id="in">로그인</button></section>
 <main id="app" hidden><nav><button id="addcat">+ 카테고리 추가</button><div id="list"></div></nav>
 <section id="ed" hidden><label>제목<input id="title"></label><label>태그 (쉼표로 구분)<input id="tags"></label>
-<div id="stick"><div class="bar" id="tools"><button data-t="&#10;# 대제목&#10;"># 대제목</button><button data-t="&#10;## 중제목&#10;">## 중제목</button><button data-t="&#10;### 소제목&#10;">### 소제목</button><button data-t="**굵은 글씨**">굵게</button><button data-t="&#10;- 항목&#10;">목록</button><button data-t="&#10;$$y=e^x$$&#10;">수식</button><button data-t='&#10;<iframe src="/demos/separation.html" width="100%" height="650" style="border:0"></iframe>&#10;'>시뮬레이터</button></div>
+<div id="stick"><div class="bar" id="tools"><button data-t="&#10;# 대제목&#10;"># 대제목</button><button data-t="&#10;## 중제목&#10;">## 중제목</button><button data-t="&#10;### 소제목&#10;">### 소제목</button><button data-t="**굵은 글씨**">굵게</button><button data-t="&#10;- 항목&#10;">목록</button><button id="eq">수식 편집기</button></div>
 <div class="bar"><button id="tabP">보면서 쓰기</button><button id="tabE">원문 보기</button></div></div>
 <div id="panes"><textarea id="body" aria-label="본문"></textarea><div id="view" hidden></div></div><button id="save">저장</button> <button id="del">삭제</button> <button id="close">닫기</button><span id="auto" role="status"></span></section></main>
 <dialog id="dlg"><b id="dt"></b><p id="dm"></p><div><button id="no"></button><button id="ok"></button></div></dialog>
+<dialog id="eqd" aria-label="수식 편집기"><b>수식 편집기</b><div id="eqf"></div><div id="eqkb"></div><div id="eqp"></div>
+<label>LaTeX 코드<textarea id="eqx" spellcheck="false"></textarea></label>
+<div id="eqo"><label><input type="radio" name="eqk" id="eqb"> 가운데 따로</label><label><input type="radio" name="eqk" id="eqi"> 문장 속</label><label id="eqn">번호 <input id="eqt" placeholder="없음"></label></div>
+<p id="eqe" role="alert"></p><div><button id="eqno">취소</button><button id="eqok">넣기</button></div></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
@@ -130,7 +139,7 @@ $('close').onclick=()=>{const had=dirty;keep();cloudKeep();$('ed').hidden=true;d
 function render1(text){
 const math=[];
  const src=text.replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(all,code,block,line)=>code?code:'@@M'+(math.push([block||line,!!block])-1)+'@@');
- const html=marked.parse(src).replace(/@@M(\d+)@@/g,(a,n)=>katex.renderToString(math[n][0],{displayMode:math[n][1],throwOnError:false}));
+ const html=marked.parse(src).replace(/@@M(\d+)@@/g,(a,n)=>katex.renderToString(math[n][0],{displayMode:math[n][1],throwOnError:false,macros:{'\\sb':'_'}}));
  const box=document.createElement('div');box.innerHTML=DOMPurify.sanitize(html,{ADD_TAGS:['iframe']});
  box.querySelectorAll('iframe').forEach(f=>{if(!/^\/demos\/[\w-]+\.html$/.test(f.getAttribute('src')||''))return f.remove();
   f.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups');
@@ -165,6 +174,48 @@ document.querySelectorAll('[data-t]').forEach(b=>{b.onpointerdown=b.onmousedown=
  if(!t){addBlock(b.dataset.t.replace(/^\n|\n$/g,''));dirty=true;return}
  t.setRangeText(b.dataset.t,t.selectionStart,t.selectionEnd,'end');t.focus({preventScroll:true});t.dispatchEvent(new Event('input'))}});
 $('title').oninput=$('tags').oninput=()=>dirty=true;$('body').oninput=changed;
+const PAL=[['분수','\\frac{a}{b}','\\frac{#@}{#?}'],['제곱','x^{n}','#@^{#?}'],['아래 첨자','x_{n}','#@_{#?}'],['제곱근','\\sqrt{x}','\\sqrt{#0}'],['괄호','(x)','\\left(#0\\right)'],['미분','\\frac{dy}{dx}','\\frac{d#?}{d#?}'],['편미분','\\frac{\\partial f}{\\partial x}','\\frac{\\partial #?}{\\partial #?}'],['시간 미분','\\dot{x}','\\dot{#@}'],
+ ['적분','\\int','\\int #?'],['정적분','\\int_a^b','\\int_{#?}^{#?} #?'],['선적분','\\oint','\\oint #?'],['합','\\sum','\\sum_{#?}^{#?} #?'],['극한','\\lim','\\lim_{#?\\to #?} #?'],['벡터','\\vec{v}','\\vec{#@}'],['굵은 글자','\\mathbf{F}','\\mathbf{#@}'],['행렬','\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}','\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}'],['전치','A^T','#@^{T}'],
+ ...'sin cos tan ln alpha beta theta lambda mu xi eta pi phi omega Delta nabla partial infty cdot times pm le ge ne approx to Rightarrow'.split(' ').map(x=>[x,'\\'+x,'\\'+x+' '])];
+let mf=null,eqAt=null;
+const tidy=t=>t.replace(/\\differentialD(?![a-zA-Z])\s*/g,'d ').replace(/\\exponentialE(?![a-zA-Z])\s*/g,'e ').replace(/\\imaginaryI(?![a-zA-Z])\s*/g,'i ').replace(/\\mleft(?![a-zA-Z])/g,'\\left').replace(/\\mright(?![a-zA-Z])/g,'\\right').replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g,'{$2}').replace(/\$/g,'').replace(/\s*\n\s*/g,' ').trim();
+const SAFE=[['\\\\','\\cr '],['\\{','\\lbrace '],['\\}','\\rbrace '],['\\|','\\Vert '],['\\!','\\negthinspace '],['\\,','\\thinspace '],['\\:','\\medspace '],['\\;','\\thickspace '],['|','\\vert '],['<','\\lt '],['>','\\gt '],['*','\\ast ']];
+const inlineSafe=t=>t.replace(/\\\\|\\[{}|!,:;]|[|<>*]/g,m=>(SAFE.find(x=>x[0]===m)||[0,m])[1]).replace(/(^|[^A-Za-z0-9])_/g,'$1\\sb ');
+const inlineBack=t=>SAFE.reduce((x,[a,b])=>x.split(b).join(a),t).replace(/\\sb ?/g,'_');
+function mathAt(text,a,b){const re=/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;let m;
+ while(m=re.exec(text)){const end=m.index+m[0].length;if(m.index<=a&&b<=end&&!m[1])return {a:m.index,b:end,tex:m[2]||inlineBack(m[3]),block:!!m[2]}}}
+function loadMath(){return window.MathfieldElement?Promise.resolve():new Promise((yes,no)=>{const j=document.createElement('script');j.src='/assets/mathlive/mathlive.min.js';j.onload=yes;j.onerror=()=>{j.remove();no(Error('수식 편집기를 불러오지 못했어요.'))};document.head.append(j)})}
+async function openEq(){let t=live?active:$('body'),n=-1,b=null,text='',a=0,z=0;
+ if(live&&t){n=[...$('view').children].indexOf(t);b=blocks[n]}
+ if(t){text=t.value;a=t.selectionStart;z=t.selectionEnd}
+ const hit=mathAt(text,a,z);if(hit){a=hit.a;z=hit.b}
+ eqAt={post:cur,n,b,text,a,z};
+ try{await loadMath()}catch(e){return say(e.message)}
+ if(cur!==eqAt.post||$('ed').hidden)return;
+ if(!mf){MathfieldElement.fontsDirectory='/assets/mathlive/fonts';MathfieldElement.soundsDirectory=null;mf=new MathfieldElement();mf.setAttribute('aria-label','수식 입력');$('eqf').append(mf);
+  mathVirtualKeyboard.container=$('eqkb');mathVirtualKeyboard.addEventListener('geometrychange',()=>$('eqkb').style.height=mathVirtualKeyboard.boundingRect.height+'px');mf.menuItems=[];
+  mf.addEventListener('input',()=>{$('eqx').value=tidy(mf.value);$('eqe').textContent=''});
+  $('eqx').oninput=()=>{mf.setValue($('eqx').value,{silenceNotifications:true});$('eqe').textContent=''};
+  $('eqp').append(...PAL.map(([name,show,ins])=>{const x=btn('',name,()=>{mf.focus();mf.insert(ins,{format:'latex',focus:true});$('eqx').value=tidy(mf.value);$('eqe').textContent=''});x.title=name;x.innerHTML=katex.renderToString(show,{throwOnError:false});x.onpointerdown=x.onmousedown=e=>e.preventDefault();return x}))}
+ let tex=hit?hit.tex.trim():'',tag='';tex=tex.replace(/\s*\\tag\{([^{}]*)\}/,(m,x)=>(tag=x,''));
+ const inline=hit?!hit.block:!!text.slice(text.lastIndexOf('\n',a-1)+1).split('\n')[0].trim();
+ $('eqb').checked=!inline;$('eqi').checked=inline;$('eqn').hidden=inline;$('eqt').value=tag;$('eqx').value=tex;$('eqe').textContent='';$('eqok').textContent=hit?'바꾸기':'넣기';
+ mf.setValue(tex,{silenceNotifications:true});$('eqd').showModal();mf.focus()}
+$('eqb').onchange=$('eqi').onchange=()=>$('eqn').hidden=$('eqi').checked;
+$('eqno').onclick=()=>$('eqd').close();$('eqd').oncancel=e=>e.preventDefault();$('eqd').onclose=()=>window.mathVirtualKeyboard?.hide();
+$('eqok').onclick=()=>{let tex=tidy($('eqx').value);const inline=$('eqi').checked,tag=$('eqt').value.replace(/[{}$\\]/g,'').trim();
+ if(!tex)return $('eqe').textContent='수식을 입력하세요.';
+ if(inline)tex=inlineSafe(tex).trim();else if(tag)tex+=` \\tag{${tag}}`;
+ try{katex.renderToString(tex,{displayMode:!inline,macros:{'\\sb':'_'}})}catch(e){return $('eqe').textContent='수식에 고칠 곳이 있어요: '+e.message.replace(/^KaTeX parse error: /,'')}
+ const {n,b,text,a,z}=eqAt,pre=text.slice(0,a),post=text.slice(z),head=pre.trimEnd(),tail=post.trimStart();
+ const out=inline?pre+`$${tex}$`+post:(head?head+'\n\n':'')+`$$${tex}$$`+(tail?'\n\n'+tail:'');
+ $('eqd').close();
+ if(!live){$('body').value=out;changed();return}
+ const add=splitBlocks(out).map(s=>({s})),at=blocks.indexOf(b),view=$('view');
+ if(at>=0){const old=view.children[at];blocks.splice(at,1);if(active===old)active=null;old.remove()}
+ const i=at>=0?at:n>=0?Math.min(n,blocks.length):blocks.length;
+ view.children[i].before(...add.map(shown));blocks.splice(i,0,...add);sync();dirty=true}
+$('eq').onpointerdown=$('eq').onmousedown=e=>e.preventDefault();$('eq').onclick=openEq;
 function insertBlock(text,after){const n=blocks.indexOf(after),at=n<0?blocks.length:n+1,b={s:text};
  $('view').children[at].before(shown(b));blocks.splice(at,0,b);sync();return b}
 function addArtifacts(files,after){if(busy)return say('앞 작업이 끝난 뒤 다시 끌어다 놓으세요.');
