@@ -87,8 +87,18 @@ function btn(label,name,fn){const b=document.createElement('button');b.textConte
 function row(text,cls,...bs){const d=document.createElement('div');d.className='row '+cls;const s=document.createElement('span');s.textContent=text;d.append(s,...bs);$('list').append(d)}
 function render(){$('list').textContent='';nav.math.forEach((c,i)=>{
  c.children=c.children||[];
- row(c.title,'cat',btn('✎','카테고리 이름 수정',()=>{const t=prompt('카테고리 이름',c.title);if(t)run(async()=>{await changeNav(m=>m[i].title=t);say('저장했어요.')})}),btn('+','새 글',()=>open({i})));
+ row(c.title,'cat',btn('✎','카테고리 이름 수정',()=>{const t=prompt('카테고리 이름',c.title);if(t)run(async()=>{await changeNav(m=>m[i].title=t);say('저장했어요.')})}),btn('+','새 글',()=>open({i})),btn('🗑','카테고리 삭제',()=>delCat(i)));
  c.children.forEach((p,j)=>row(p.title,'',btn('✎','글 수정',()=>open({i,j,url:p.url,title:p.title}))))})}
+function delCat(i){run(async()=>{const c=nav.math[i],n=c.children.length;
+ if(n)return say(`'${c.title}'에 글이 ${n}개 있어요. 글을 먼저 삭제해야 카테고리를 삭제할 수 있어요.`);
+ const editing=()=>cur&&!$('ed').hidden;
+ if(editing()&&cur.i===i)return say('이 카테고리에서 쓰고 있는 글을 먼저 저장하거나 닫아 주세요.');
+ const k=`draft:new:${c.title}:`;let draft=null;try{draft=localStorage.getItem(k)}catch(e){}
+ if(!draft)draft=(await readDrafts()).all[k];
+ if(!await ask('확인',`'${c.title}'\n카테고리를 정말 삭제하시겠습니까?`+(draft?'\n여기서 쓰다 만 임시 저장 글은 다시 열 수 없게 됩니다.':''),'삭제'))return say('');
+ await changeNav(m=>{if(m[i]?.title!==c.title||(m[i].children||[]).length)throw Error('다른 곳에서 카테고리가 바뀌었어요. 새로고침한 뒤 다시 시도하세요.');m.splice(i,1)});
+ if(editing()&&cur.i>i)cur.i--;
+ say('카테고리를 삭제했어요. 블로그에는 몇 분 뒤 반영돼요.')})}
 function split(t){const m=t.replace(/\r/g,'').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);return m?{fm:load(m[1])||{},body:m[2].replace(/^\n/,'')}:{fm:{},body:t}}
 function open(o){keep();cloudKeep();
  run(async()=>{const m=(o.url||'').match(/^\/(\d{4})\/(\d\d)\/(\d\d)\/(.+)\.html$/);
