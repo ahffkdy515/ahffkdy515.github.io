@@ -17,4 +17,6 @@ math:
       - title: 특이값 분해(SVD)
         url: /2026/12/25/post-1798180519173.html
   - title: 테스트
-    children: []
+    children:
+      - title: 테스트 아티팩트
+        url: /2026/12/26/post-1798264571203.html
