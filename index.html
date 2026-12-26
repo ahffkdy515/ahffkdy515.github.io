@@ -7,9 +7,53 @@ sidebar:
   nav: math
 ---
 
-<h2 id="posts">최근 글</h2>
-<ul>
-{% for post in site.posts %}
-  <li><a href="{{ post.url }}">{{ post.title }}</a> ({{ post.date | date: "%Y-%m-%d" }})</li>
+<style>
+.desk{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:32px 28px;background:#fff;padding:16px 0;min-height:320px}
+.book{width:42%;min-width:110px;max-width:170px}
+.cover{display:block;width:100%;aspect-ratio:3/4.1;border:0;border-radius:3px 10px 10px 3px;background:#2f5d8a;color:#fff !important;font-size:18px;font-weight:600;padding:8px 8px 8px 18px;cursor:pointer;box-shadow:inset 12px 0 0 rgba(0,0,0,.25),5px 5px 0 #f4efe3,7px 8px 12px rgba(0,0,0,.25);transform:rotate(-3deg);transition:transform .25s ease}
+.book:nth-child(2) .cover{background:#8a3b3b;transform:rotate(2deg)}
+.book:nth-child(3) .cover{background:#3d6b4f;transform:rotate(-1deg)}
+.book:nth-child(4) .cover{background:#6a4c86;transform:rotate(2deg)}
+.book:nth-child(5) .cover{background:#8a6a2f;transform:rotate(-2deg)}
+.book:nth-child(6) .cover{background:#3f4a56;transform:rotate(1deg)}
+.book:hover .cover,.book.on .cover{transform:translateY(-6px)}
+.titles{display:grid;grid-template-rows:0fr;visibility:hidden;margin-top:14px;transition:.3s ease}
+.titles>div{overflow:hidden;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.titles a{display:block;padding:7px 8px;font-size:13px;line-height:1.4;color:#222;border-bottom:1px solid #eee}
+.book.on .titles{grid-template-rows:1fr;visibility:visible}
+@media(hover:hover){.book:hover .titles{grid-template-rows:1fr;visibility:visible}}
+.recent{font-size:14px;line-height:1.5;margin-top:24px}
+.recent ul{padding-left:18px}.recent li{margin-bottom:8px}
+.article__section-navigator{display:none}
+</style>
+
+<div class="desk">
+{% for cat in site.data.navigation.math %}
+  <div class="book">
+    <button type="button" class="cover" aria-expanded="false">{{ cat.title | escape }}</button>
+    <div class="titles"><div>
+      {% for item in cat.children %}<a href="{{ item.url }}">{{ item.title | escape }}</a>{% endfor %}
+    </div></div>
+  </div>
 {% endfor %}
-</ul>
+</div>
+
+<div class="recent" id="recent">
+  {% if site.posts[1] %}<p>PREVIOUS<br><a href="{{ site.posts[1].url }}">{{ site.posts[1].title | escape }}</a></p>{% endif %}
+  <strong>최근 글</strong>
+  <ul>
+  {% for post in site.posts limit:7 %}
+    <li><a href="{{ post.url }}">{{ post.title | escape }}</a> ({{ post.date | date: "%Y-%m-%d" }})</li>
+  {% endfor %}
+  </ul>
+</div>
+
+<script>
+document.querySelectorAll('.cover').forEach(function(b){
+  b.onclick=function(){b.setAttribute('aria-expanded',b.parentNode.classList.toggle('on'))};
+});
+document.addEventListener('DOMContentLoaded',function(){
+  var aside=document.querySelector('.page__aside'),recent=document.getElementById('recent');
+  if(aside&&aside.offsetParent!==null)aside.appendChild(recent);
+});
+</script>
