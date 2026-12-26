@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;style-src 'unsafe-inline' https://cdnjs.cloudflare.com;font-src 'self' https://cdnjs.cloudflare.com;frame-src 'self';img-src 'self' https:;connect-src https://api.github.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;style-src 'unsafe-inline' https://cdnjs.cloudflare.com;font-src 'self' https://cdnjs.cloudflare.com;frame-src 'self';img-src 'self' https:;connect-src https://api.github.com https://generativelanguage.googleapis.com">
 <title>블로그 편집</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <style>
@@ -25,6 +25,9 @@ dialog p{white-space:pre-line}dialog>div{display:flex;justify-content:flex-end;g
 #eqf{display:block!important}#eqkb{display:block!important;position:relative;height:0}#eqd math-field::part(menu-toggle){display:none}
 #eqd textarea{height:70px;font-family:Consolas,Menlo,monospace;font-size:14px}#eqo{flex-wrap:wrap;align-items:center;justify-content:flex-start!important;margin-bottom:10px}#eqo input{width:auto;margin:0}#eqt{width:70px!important}#eqe{color:#b00020;margin:0 0 8px}
 #eqok{background:#e1f5fe!important;border:2px solid #1565c0!important}
+#pen{width:min(900px,96vw);box-sizing:border-box;padding:16px;-webkit-user-select:none;user-select:none}
+#penc{display:block;width:100%;height:min(50vh,420px);margin:10px 0;box-sizing:border-box;border:1px solid #999;border-radius:6px;background:#fff;touch-action:none;cursor:crosshair}
+#penm{margin:0 0 8px;min-height:1.6em}#penk:not([hidden]){display:block!important;margin-bottom:10px}#pen>div{flex-wrap:wrap}#pengo{background:#e1f5fe!important;border:2px solid #1565c0!important}
 #auto{color:#666;margin-left:8px;font-size:13px}
 </style></head><body>
 <header><b>블로그 편집</b><button id="out" hidden>로그아웃</button></header>
@@ -36,10 +39,13 @@ dialog p{white-space:pre-line}dialog>div{display:flex;justify-content:flex-end;g
 <div class="bar"><button id="tabP">보면서 쓰기</button><button id="tabE">원문 보기</button></div></div>
 <div id="panes"><textarea id="body" aria-label="본문"></textarea><div id="view" hidden></div></div><button id="save">저장</button> <button id="del">삭제</button> <button id="close">닫기</button><span id="auto" role="status"></span></section></main>
 <dialog id="dlg"><b id="dt"></b><p id="dm"></p><div><button id="no"></button><button id="ok"></button></div></dialog>
-<dialog id="eqd" aria-label="수식 편집기"><b>수식 편집기</b><div id="eqf"></div><div id="eqkb"></div><div id="eqp"></div>
+<dialog id="eqd" aria-label="수식 편집기"><b>수식 편집기</b> <button id="eqpen">✍ 손으로 쓰기</button><div id="eqf"></div><div id="eqkb"></div><div id="eqp"></div>
 <label>LaTeX 코드<textarea id="eqx" spellcheck="false"></textarea></label>
 <div id="eqo"><label><input type="radio" name="eqk" id="eqb"> 가운데 따로</label><label><input type="radio" name="eqk" id="eqi"> 문장 속</label><label id="eqn">번호 <input id="eqt" placeholder="없음"></label></div>
 <p id="eqe" role="alert"></p><div><button id="eqno">취소</button><button id="eqok">넣기</button></div></dialog>
+<dialog id="pen" aria-label="손으로 수식 쓰기"><b>손으로 수식 쓰기</b><canvas id="penc" aria-label="수식을 쓰는 흰 화면"></canvas><p id="penm" role="status"></p>
+<div id="penk"><label>Gemini API 키<input id="penkey" type="password" autocomplete="off"></label><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">키 만들기</a> <button id="penks">키 저장</button></div>
+<div><button id="penkc">키 바꾸기</button><button id="penu">한 획 지우기</button><button id="penx">모두 지우기</button><button id="penno">닫기</button><button id="pengo">수식으로 바꾸기</button></div></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
@@ -216,6 +222,48 @@ $('eqok').onclick=()=>{let tex=tidy($('eqx').value);const inline=$('eqi').checke
  const i=at>=0?at:n>=0?Math.min(n,blocks.length):blocks.length;
  view.children[i].before(...add.map(shown));blocks.splice(i,0,...add);sync();dirty=true}
 $('eq').onpointerdown=$('eq').onmousedown=e=>e.preventDefault();$('eq').onclick=openEq;
+let strokes=[],stroke=null,penSeen=false,penJob=0,gem='';try{gem=localStorage.getItem('gem')||''}catch(e){}
+const penSay=t=>$('penm').textContent=t;
+function drawOn(g,list){g.lineCap=g.lineJoin='round';g.lineWidth=3.5;g.strokeStyle=g.fillStyle='#000';for(const s of list){g.beginPath();
+ if(s.length===1){g.arc(s[0][0],s[0][1],2.2,0,7);g.fill();continue}
+ g.moveTo(...s[0]);for(let i=1;i<s.length-1;i++)g.quadraticCurveTo(...s[i],(s[i][0]+s[i+1][0])/2,(s[i][1]+s[i+1][1])/2);g.lineTo(...s[s.length-1]);g.stroke()}}
+function penDraw(){const c=$('penc'),k=devicePixelRatio||1,w=Math.round(c.clientWidth*k),h=Math.round(c.clientHeight*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+ const g=c.getContext('2d');g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);drawOn(g,strokes)}
+function penKey(show){$('penk').hidden=!show;$('penkc').hidden=show;if(show){$('penkey').value='';penSay('처음 한 번만 Gemini API 키를 넣어 주세요. 이 브라우저에만 저장돼요.')}else penSay('흰 화면에 수식을 쓰세요.')}
+const penAt=e=>{const b=$('penc').getBoundingClientRect(),c=$('penc');return [e.clientX-b.left-c.clientLeft,e.clientY-b.top-c.clientTop]};
+$('penc').onpointerdown=e=>{if(e.pointerType==='pen'&&!penSeen){penSeen=true;stroke=null}if(stroke||e.button>0||(penSeen&&e.pointerType==='touch'))return;
+ e.preventDefault();$('penc').setPointerCapture(e.pointerId);stroke=[penAt(e)];stroke.id=e.pointerId;strokes.push(stroke);penDraw()};
+$('penc').onpointermove=e=>{if(!stroke||e.pointerId!==stroke.id)return;const all=e.getCoalescedEvents?.()||[];for(const x of all.length?all:[e])stroke.push(penAt(x));penDraw()};
+$('penc').onpointerup=$('penc').onpointercancel=e=>{if(stroke&&e.pointerId===stroke.id)stroke=null};
+$('penc').addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+new ResizeObserver(()=>{if($('pen').open)penDraw()}).observe($('penc'));
+$('eqpen').onclick=()=>{mathVirtualKeyboard.hide();strokes=[];stroke=null;$('pen').showModal();penKey(!gem);penDraw()};
+$('penu').onclick=()=>{strokes.pop();penDraw()};$('penx').onclick=()=>{strokes=[];penDraw()};$('penno').onclick=()=>$('pen').close();
+$('pen').onclose=()=>{penJob++;$('pengo').disabled=false};$('penkc').onclick=()=>penKey(true);
+$('penks').onclick=()=>{const k=$('penkey').value.trim();if(!/^[\x21-\x7e]+$/.test(k))return penSay('키를 정확히 붙여 넣으세요.');gem=k;try{localStorage.setItem('gem',k)}catch(e){}penKey(false)};
+function penImage(){const pts=strokes.flat(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),min=a=>a.reduce((x,y)=>Math.min(x,y)),max=a=>a.reduce((x,y)=>Math.max(x,y));
+ const x=min(xs)-24,y=min(ys)-24,w=max(xs)-x+24,h=max(ys)-y+24,k=Math.min(2,1400/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.ceil(w*k);c.height=Math.ceil(h*k);
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.setTransform(k,0,0,k,-x*k,-y*k);drawOn(g,strokes);return c.toDataURL('image/png').split(',')[1]}
+async function readMath(image){const body=JSON.stringify({contents:[{parts:[{inlineData:{mimeType:'image/png',data:image}},
+  {text:'Transcribe the handwritten mathematics in this image to LaTeX. Transcribe exactly what is written: do not solve, simplify, complete or correct it. Use only standard commands supported by KaTeX and MathJax, with no $ delimiters and no \\tag. For several lines use the aligned environment. If there is no readable mathematics, return an empty string.'}]}],
+  generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{latex:{type:'STRING'}},required:['latex']}}});
+ let r;for(const model of ['gemini-flash-latest','gemini-flash-lite-latest']){
+  try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':gem},body,signal:AbortSignal.timeout(45000)})}
+  catch(e){throw Error(e.name==='TimeoutError'?'너무 오래 걸려서 멈췄어요. 다시 눌러 주세요.':'Gemini에 연결하지 못했어요. 인터넷 연결을 확인하세요.')}
+  if(![404,429,500,503].includes(r.status))break}
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok){const m=j.error?.message||'';if(r.status===401||r.status===403||/api key/i.test(m)){const e=Error('Gemini 키를 쓸 수 없어요. 키를 다시 확인하세요. '+m);e.key=true;throw e}
+  throw Error(r.status===429?'Gemini 사용량 한도에 걸렸어요. 잠시 뒤나 내일 다시 해 보세요.':r.status>=500?'Gemini가 잠시 바빠요. 조금 뒤 다시 눌러 주세요.':`Gemini 오류 ${r.status}: ${m}`)}
+ const t=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+ let tex='';try{tex=String(JSON.parse(t).latex||'')}catch(e){throw Error('답을 읽지 못했어요. 다시 눌러 주세요.')}
+ return tidy(tex.replace(/^\s*\\[\[(]|\\[\])]\s*$/g,''))}
+$('pengo').onclick=async()=>{if(!gem)return penKey(true);if(!strokes.length)return penSay('먼저 수식을 쓰세요.');
+ const job=++penJob;$('pengo').disabled=true;penSay('읽는 중…');
+ try{const tex=await readMath(penImage());if(job!==penJob)return;
+  if(!tex)penSay('수식을 알아보지 못했어요. 조금 더 크고 또박또박 써 보세요.');
+  else{$('pen').close();mf.focus();mf.insert(tex,{format:'latex',focus:true,selectionMode:'after'});$('eqx').value=tidy(mf.value);$('eqe').textContent='';return}}
+ catch(e){if(job!==penJob)return;if(e.key)penKey(true);penSay(e.message)}
+ $('pengo').disabled=false};
 function insertBlock(text,after){const n=blocks.indexOf(after),at=n<0?blocks.length:n+1,b={s:text};
  $('view').children[at].before(shown(b));blocks.splice(at,0,b);sync();return b}
 function addArtifacts(files,after){if(busy)return say('앞 작업이 끝난 뒤 다시 끌어다 놓으세요.');
@@ -243,6 +291,6 @@ onbeforeunload=()=>keep();
 function start(){run(async()=>{nav=(await loadNav()).d;render();try{localStorage.setItem('gh',token)}catch(e){}
  $('token').value='';$('login').hidden=true;$('app').hidden=$('out').hidden=false;say('');setTimeout(resume,0)})}
 $('in').onclick=()=>{token=$('token').value.trim();start()};
-$('out').onclick=()=>{keep();try{localStorage.removeItem('gh')}catch(e){}dirty=false;location.reload()};
+$('out').onclick=()=>{keep();try{localStorage.removeItem('gh');localStorage.removeItem('gem')}catch(e){}dirty=false;location.reload()};
 if(token)start();
 </script></body></html>
