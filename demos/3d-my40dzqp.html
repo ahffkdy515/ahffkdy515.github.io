@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>두 적분인자 3D 곡면 비교 시뮬레이터</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Inter & Noto Sans KR) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #0b0f19;
+            color: #e2e8f0;
+            overflow: hidden;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #1e293b;
+            border-radius: 999px;
+            border: 1px solid #334155;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -6px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col lg:flex-row bg-[#0b0f19] text-slate-200 select-none">
+
+    <!-- Main 3D Viewport -->
+    <div class="relative flex-1 h-[55vh] lg:h-full w-full overflow-hidden">
+        <div id="canvas-container" class="w-full h-full"></div>
+
+        <!-- Top Left Title Overlay -->
+        <div class="absolute top-4 left-4 pointer-events-none max-w-md">
+            <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-3.5 shadow-xl">
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse"></span>
+                    <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">두 적분인자 3D 곡면 비교</h1>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                    원래 식: <span class="font-mono text-amber-300">-y dx + x dy = du</span><br>
+                    등고선(<span class="font-mono text-sky-300">y = Cx</span>)은 같지만, 적분인자에 따라 3D 높이와 불연속 위치가 달라집니다.
+                </p>
+            </div>
+        </div>
+
+        <!-- Side-by-Side Labels (visible in compare mode) -->
+        <div id="compare-labels" class="hidden pointer-events-none absolute top-4 right-4 flex gap-2">
+            <div class="bg-sky-950/85 border border-sky-500/50 rounded-xl px-3 py-1.5 text-xs backdrop-blur-md shadow-lg">
+                <div class="font-bold text-sky-300">왼쪽: 1/(x² + y²)</div>
+                <div class="font-mono text-[11px] text-sky-100">z = θ = arctan2(y, x)</div>
+            </div>
+            <div class="bg-rose-950/85 border border-rose-500/50 rounded-xl px-3 py-1.5 text-xs backdrop-blur-md shadow-lg">
+                <div class="font-bold text-rose-300">오른쪽: 1/x²</div>
+                <div class="font-mono text-[11px] text-rose-100">z = y/x = tan(θ)</div>
+            </div>
+        </div>
+
+        <!-- Dynamic Discontinuity Warning Badge (Bottom Left) -->
+        <div id="discontinuity-badge" class="hidden absolute bottom-4 left-4 bg-rose-950/90 border border-rose-500/60 text-rose-200 px-3.5 py-2 rounded-xl text-xs font-medium backdrop-blur-md shadow-lg flex items-center gap-2 max-w-sm">
+            <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+            </svg>
+            <span id="discontinuity-text">불연속 영역 근처입니다.</span>
+        </div>
+
+        <!-- Camera Hint (Bottom Right) -->
+        <div class="hidden sm:flex absolute bottom-4 right-4 pointer-events-none bg-slate-900/75 backdrop-blur-sm border border-slate-700/50 rounded-xl px-3 py-1.5 text-[11px] text-slate-400 gap-3">
+            <span>🖱 드래그: 회전</span>
+            <span>🔍 휠: 확대/축소</span>
+            <span>⇧ 우클릭: 이동</span>
+        </div>
+    </div>
+
+    <!-- Side Control Panel -->
+    <aside class="w-full lg:w-[390px] xl:w-[410px] h-[45vh] lg:h-full bg-slate-900/95 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col overflow-y-auto p-4 gap-4 z-10 shadow-2xl">
+
+        <!-- Mode Selector -->
+        <div class="bg-slate-950/75 border border-slate-800 rounded-2xl p-3 flex flex-col gap-2">
+            <label class="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                곡면 보기 모드
+            </label>
+            <div class="grid grid-cols-1 gap-1.5">
+                <button id="btn-mode-theta" class="w-full py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between border-slate-700 bg-slate-900 text-slate-400 hover:text-white">
+                    <span>1/(x² + y²) → <span class="font-mono">z = θ</span> (나선형 계단)</span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-sky-400/60"></span>
+                </button>
+                <button id="btn-mode-slope" class="w-full py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between border-slate-700 bg-slate-900 text-slate-400 hover:text-white">
+                    <span>1/x² → <span class="font-mono">z = y/x</span> (기울기 곡면)</span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-400/60"></span>
+                </button>
+                <button id="btn-mode-compare" class="w-full py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between border-emerald-500/60 bg-emerald-500/15 text-emerald-200 shadow-sm">
+                    <span>나란히 비교 (Side-by-Side)</span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Live Readouts -->
+        <div class="grid grid-cols-2 gap-2">
+            <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 mb-0.5">현재 좌표 (x, y)</div>
+                <div id="val-xy" class="font-mono text-xs sm:text-sm font-semibold text-white">(1.50, 0.87)</div>
+            </div>
+            <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 mb-0.5">극좌표 각도 θ</div>
+                <div id="val-theta" class="font-mono text-xs sm:text-sm font-semibold text-amber-300">0.52 rad (30°)</div>
+            </div>
+            <div class="bg-sky-950/40 border border-sky-500/30 rounded-xl p-2.5">
+                <div class="text-[10px] text-sky-300/80 mb-0.5">z = θ (나선형 계단)</div>
+                <div id="val-z-theta" class="font-mono text-xs sm:text-sm font-bold text-sky-300">0.524</div>
+            </div>
+            <div class="bg-rose-950/40 border border-rose-500/30 rounded-xl p-2.5">
+                <div class="text-[10px] text-rose-300/80 mb-0.5">z = y/x = tan(θ)</div>
+                <div id="val-z-slope" class="font-mono text-xs sm:text-sm font-bold text-rose-300">0.577</div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="bg-slate-950/65 border border-slate-800 rounded-2xl p-3.5 flex flex-col gap-3.5">
+            <!-- r Slider -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">반지름 <span class="font-mono text-sky-300">r</span></span>
+                    <span id="lbl-r" class="font-mono text-slate-400">1.80</span>
+                </div>
+                <input type="range" id="slider-r" min="0.4" max="2.8" step="0.05" value="1.8">
+            </div>
+
+            <!-- theta Slider -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">각도 <span class="font-mono text-amber-300">θ</span> (-π ~ π)</span>
+                    <span id="lbl-theta" class="font-mono text-slate-400">30°</span>
+                </div>
+                <input type="range" id="slider-theta" min="-3.12" max="3.12" step="0.01" value="0.52">
+            </div>
+
+            <!-- Z Clamping Slider -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">최대 높이 클램핑 (<span class="font-mono text-rose-300">z = y/x</span>)</span>
+                    <span id="lbl-clamp" class="font-mono text-slate-400">±4.0</span>
+                </div>
+                <input type="range" id="slider-clamp" min="2.0" max="10.0" step="0.5" value="4.0">
+                <p class="text-[10px] text-slate-500 mt-1">
+                    <span class="font-mono">x → 0</span>에서 값이 ±∞로 발산하므로 3D 렌더링 시 위 값으로 잘라 표시합니다.
+                </p>
+            </div>
+
+            <!-- Contour Lines Toggle -->
+            <div class="flex items-center justify-between bg-slate-900/90 border border-slate-700/70 rounded-xl px-3 py-2">
+                <div>
+                    <div class="text-xs font-medium text-slate-200">방사형 등고선 (<span class="font-mono text-sky-300">dw = 0</span>)</div>
+                    <div class="text-[10px] text-slate-400">원점을 지나는 직선 <span class="font-mono">y = Cx</span> 표시</div>
+                </div>
+                <button id="btn-toggle-contours" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/50 transition-colors">
+                    켜짐
+                </button>
+            </div>
+
+            <!-- Animate Button -->
+            <button id="btn-animate" class="w-full py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-500 to-emerald-500 hover:from-sky-400 hover:to-emerald-400 text-white shadow-lg shadow-sky-900/30 transition-all flex items-center justify-center gap-2">
+                <span id="txt-animate">▶ 자동 회전 (점 이동) 시작</span>
+            </button>
+        </div>
+
+        <!-- Mathematical Comparison Annotations -->
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-3.5 text-[11px] text-slate-300 space-y-2.5 leading-relaxed">
+            <h3 class="text-xs font-bold text-white flex items-center gap-1.5">
+                📌 두 곡면의 핵심 차이
+            </h3>
+            <div class="p-2.5 rounded-xl bg-sky-950/35 border border-sky-500/30">
+                <div class="font-bold text-sky-300 mb-0.5">1. 적분인자 1/(x² + y²) → z = θ</div>
+                <p class="text-slate-300">
+                    각도 <span class="font-mono">θ</span>를 높이로 사용합니다. <b class="text-rose-300">음의 x축(x &lt; 0, y = 0)</b>에서 높이가 <span class="font-mono">π</span>에서 <span class="font-mono">-π</span>로 뚝 떨어지는 <b>2π 단차(Branch Cut)</b>가 생깁니다.
+                </p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-rose-950/35 border border-rose-500/30">
+                <div class="font-bold text-rose-300 mb-0.5">2. 적분인자 1/x² → z = y/x</div>
+                <p class="text-slate-300">
+                    직선의 기울기 <span class="font-mono">tan(θ)</span>를 높이로 사용합니다. <b class="text-amber-300">y축(x = 0)</b>에서 높이가 <b>+∞와 -∞로 수직 발산</b>하며 곡면이 양쪽으로 갈라집니다. 반면 음의 x축은 기울기가 0이라 매끄럽게 이어집니다.
+                </p>
+            </div>
+            <p class="text-[10px] text-slate-400 pt-0.5">
+                ※ 두 곡면 모두 방사형 직선(<span class="font-mono">y = Cx</span>)을 따라가면 높이가 변하지 않습니다(<span class="font-mono">dw = 0</span>).
+            </p>
+        </div>
+    </aside>
+
+    <script>
+        // ==========================================
+        // 1. Application State
+        // ==========================================
+        const state = {
+            mode: 'compare',     // 'theta' | 'slope' | 'compare'
+            r: 1.8,
+            theta: 0.52,         // radians
+            clampZ: 4.0,         // max |z| for y/x
+            showContours: true,
+            animating: false
+        };
+
+        const Z_SCALE = 0.62;
+        const COMPARE_OFFSET_X = 3.8;
+
+        // ==========================================
+        // 2. Three.js Scene Setup
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0b0f19);
+
+        const camera = new THREE.PerspectiveCamera(
+            45,
+            container.clientWidth / container.clientHeight,
+            0.1,
+            150
+        );
+        camera.position.set(0, 7.2, 13.5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.minDistance = 3;
+        controls.maxDistance = 35;
+
+        // Lights
+        scene.add(new THREE.AmbientLight(0xffffff, 0.58));
+
+        const dirLight1 = new THREE.DirectionalLight(0x38bdf8, 0.85);
+        dirLight1.position.set(10, 14, 10);
+        scene.add(dirLight1);
+
+        const dirLight2 = new THREE.DirectionalLight(0xf43f5e, 0.6);
+        dirLight2.position.set(-10, -6, -8);
+        scene.add(dirLight2);
+
+        // Coordinate conversion: Math (x, y, z) -> Three (x, z*Z_SCALE, -y)
+        function mathToThree(mx, my, mz) {
+            return new THREE.Vector3(mx, mz * Z_SCALE, -my);
+        }
+
+        // Helper to dispose a group cleanly
+        function clearGroup(group) {
+            while (group.children.length > 0) {
+                const obj = group.children[0];
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) {
+                    if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+                    else obj.material.dispose();
+                }
+                group.remove(obj);
+            }
+        }
+
+        // Root groups for the two surfaces
+        const thetaRoot = new THREE.Group();
+        const slopeRoot = new THREE.Group();
+        scene.add(thetaRoot);
+        scene.add(slopeRoot);
+
+        // Color helper
+        function heightColor(val, minVal, maxVal, hueStart, hueEnd) {
+            const t = Math.max(0, Math.min(1, (val - minVal) / (maxVal - minVal || 1)));
+            const color = new THREE.Color();
+            color.setHSL(hueStart + t * (hueEnd - hueStart), 0.82, 0.56);
+            return color;
+        }
+
+        // Add base grid and axes inside a root group
+        function addFrame(group, maxZ) {
+            const grid = new THREE.GridHelper(6.0, 12, 0x334155, 0x1e293b);
+            group.add(grid);
+
+            const makeAxis = (p1, p2, color) => {
+                const g = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+                const m = new THREE.LineBasicMaterial({ color });
+                group.add(new THREE.Line(g, m));
+            };
+            // X (Red), Y (Green), Z (Blue)
+            makeAxis(mathToThree(-3.2, 0, 0), mathToThree(3.2, 0, 0), 0xef4444);
+            makeAxis(mathToThree(0, -3.2, 0), mathToThree(0, 3.2, 0), 0x22c55e);
+            makeAxis(mathToThree(0, 0, -maxZ), mathToThree(0, 0, maxZ), 0x38bdf8);
+        }
+
+        // ==========================================
+        // 3. Build Surface 1: z = theta = arctan2(y, x)
+        // ==========================================
+        let thetaTracer, thetaBase, thetaDropLine, thetaRadialLine;
+
+        function buildThetaSurface() {
+            clearGroup(thetaRoot);
+            addFrame(thetaRoot, Math.PI + 0.5);
+
+            const rMin = 0.2;
+            const rMax = 2.9;
+            const rSegs = 24;
+            const tSegs = 96;
+            const thetaMin = -Math.PI + 0.02;
+            const thetaMax = Math.PI - 0.02;
+
+            const positions = [];
+            const colors = [];
+            const indices = [];
+
+            for (let i = 0; i <= tSegs; i++) {
+                const th = thetaMin + (i / tSegs) * (thetaMax - thetaMin);
+                const c = heightColor(th, -Math.PI, Math.PI, 0.62, 0.05);
+                for (let j = 0; j <= rSegs; j++) {
+                    const rr = rMin + (j / rSegs) * (rMax - rMin);
+                    const p = mathToThree(rr * Math.cos(th), rr * Math.sin(th), th);
+                    positions.push(p.x, p.y, p.z);
+                    colors.push(c.r, c.g, c.b);
+                }
+            }
+
+            const row = rSegs + 1;
+            for (let i = 0; i < tSegs; i++) {
+                for (let j = 0; j < rSegs; j++) {
+                    const a = i * row + j;
+                    const b = a + 1;
+                    const c = (i + 1) * row + j;
+                    const d = c + 1;
+                    indices.push(a, b, d, a, d, c);
+                }
+            }
+
+            const geom = new THREE.BufferGeometry();
+            geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geom.setIndex(indices);
+            geom.computeVertexNormals();
+
+            const mat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.85,
+                roughness: 0.35,
+                metalness: 0.1
+            });
+            thetaRoot.add(new THREE.Mesh(geom, mat));
+
+            // Branch cut vertical indicator along negative x-axis (x < 0, y = 0)
+            const cutPts = [];
+            for (let j = 0; j <= 10; j++) {
+                const rr = rMin + (j / 10) * (rMax - rMin);
+                cutPts.push(mathToThree(-rr, 0, Math.PI - 0.02));
+                cutPts.push(mathToThree(-rr, 0, -Math.PI + 0.02));
+            }
+            const cutGeom = new THREE.BufferGeometry().setFromPoints(cutPts);
+            thetaRoot.add(new THREE.LineSegments(cutGeom, new THREE.LineBasicMaterial({ color: 0xf43f5e })));
+
+            // Radial contour lines (dw = 0, y = Cx)
+            if (state.showContours) {
+                const lineMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.75 });
+                const angles = [];
+                for (let k = -6; k <= 6; k++) {
+                    angles.push((k / 6) * (Math.PI - 0.04));
+                }
+                angles.forEach(th => {
+                    const g = new THREE.BufferGeometry().setFromPoints([
+                        mathToThree(rMin * Math.cos(th), rMin * Math.sin(th), th),
+                        mathToThree(rMax * Math.cos(th), rMax * Math.sin(th), th)
+                    ]);
+                    thetaRoot.add(new THREE.Line(g, lineMat));
+                });
+            }
+
+            // Tracer for Theta Surface
+            thetaTracer = new THREE.Mesh(
+                new THREE.SphereGeometry(0.11, 20, 20),
+                new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.8 })
+            );
+            thetaBase = new THREE.Mesh(
+                new THREE.SphereGeometry(0.06, 12, 12),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            thetaDropLine = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+                new THREE.LineBasicMaterial({ color: 0xfef08a })
+            );
+            thetaRadialLine = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+                new THREE.LineBasicMaterial({ color: 0xffffff })
+            );
+            thetaRoot.add(thetaTracer, thetaBase, thetaDropLine, thetaRadialLine);
+        }
+
+        // ==========================================
+        // 4. Build Surface 2: z = y/x = tan(theta)
+        // ==========================================
+        let slopeTracer, slopeBase, slopeDropLine, slopeRadialLine;
+
+        function buildSlopeSurface() {
+            clearGroup(slopeRoot);
+            addFrame(slopeRoot, state.clampZ + 0.5);
+
+            const rMin = 0.2;
+            const rMax = 2.9;
+            const rSegs = 22;
+            const tSegs = 64;
+            const clamp = state.clampZ;
+
+            // Split into TWO halves to cleanly show the asymptote along x = 0 (y-axis)
+            const eps = 0.04;
+            const halves = [
+                [-Math.PI / 2 + eps, Math.PI / 2 - eps],       // Right half (x > 0)
+                [Math.PI / 2 + eps, 1.5 * Math.PI - eps]       // Left half (x < 0)
+            ];
+
+            halves.forEach(([thStart, thEnd]) => {
+                const positions = [];
+                const colors = [];
+                const indices = [];
+
+                for (let i = 0; i <= tSegs; i++) {
+                    const th = thStart + (i / tSegs) * (thEnd - thStart);
+                    const rawZ = Math.tan(th);
+                    const zVal = Math.max(-clamp, Math.min(clamp, rawZ));
+                    const c = heightColor(zVal, -clamp, clamp, 0.56, 0.96);
+
+                    for (let j = 0; j <= rSegs; j++) {
+                        const rr = rMin + (j / rSegs) * (rMax - rMin);
+                        const p = mathToThree(rr * Math.cos(th), rr * Math.sin(th), zVal);
+                        positions.push(p.x, p.y, p.z);
+                        colors.push(c.r, c.g, c.b);
+                    }
+                }
+
+                const row = rSegs + 1;
+                for (let i = 0; i < tSegs; i++) {
+                    for (let j = 0; j < rSegs; j++) {
+                        const a = i * row + j;
+                        const b = a + 1;
+                        const c = (i + 1) * row + j;
+                        const d = c + 1;
+                        indices.push(a, b, d, a, d, c);
+                    }
+                }
+
+                const geom = new THREE.BufferGeometry();
+                geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                geom.setIndex(indices);
+                geom.computeVertexNormals();
+
+                const mat = new THREE.MeshStandardMaterial({
+                    vertexColors: true,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: 0.85,
+                    roughness: 0.35,
+                    metalness: 0.1
+                });
+                slopeRoot.add(new THREE.Mesh(geom, mat));
+            });
+
+            // Vertical Asymptote Plane indicator along x = 0 (y-axis)
+            const planeGeom = new THREE.PlaneGeometry(5.8, clamp * 2 * Z_SCALE);
+            const planeMat = new THREE.MeshBasicMaterial({
+                color: 0xf43f5e,
+                transparent: true,
+                opacity: 0.08,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const asymPlane = new THREE.Mesh(planeGeom, planeMat);
+            asymPlane.rotation.y = Math.PI / 2;
+            slopeRoot.add(asymPlane);
+
+            // Radial contour lines (dw = 0, y = Cx)
+            if (state.showContours) {
+                const lineMat = new THREE.LineBasicMaterial({ color: 0xfce7f3, transparent: true, opacity: 0.78 });
+                for (let k = -6; k <= 6; k++) {
+                    const th = (k / 6) * (Math.PI - 0.04);
+                    // Skip lines right on the vertical asymptote
+                    if (Math.abs(Math.cos(th)) < 0.08) continue;
+                    const zVal = Math.max(-clamp, Math.min(clamp, Math.tan(th)));
+                    const g = new THREE.BufferGeometry().setFromPoints([
+                        mathToThree(rMin * Math.cos(th), rMin * Math.sin(th), zVal),
+                        mathToThree(rMax * Math.cos(th), rMax * Math.sin(th), zVal)
+                    ]);
+                    slopeRoot.add(new THREE.Line(g, lineMat));
+                }
+            }
+
+            // Tracer for Slope Surface
+            slopeTracer = new THREE.Mesh(
+                new THREE.SphereGeometry(0.11, 20, 20),
+                new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.8 })
+            );
+            slopeBase = new THREE.Mesh(
+                new THREE.SphereGeometry(0.06, 12, 12),
+                new THREE.MeshBasicMaterial({ color: 0xfb7185 })
+            );
+            slopeDropLine = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+                new THREE.LineBasicMaterial({ color: 0xfef08a })
+            );
+            slopeRadialLine = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+                new THREE.LineBasicMaterial({ color: 0xffffff })
+            );
+            slopeRoot.add(slopeTracer, slopeBase, slopeDropLine, slopeRadialLine);
+        }
+
+        // ==========================================
+        // 5. Update Layout, Tracers, & UI Readouts
+        // ==========================================
+        const compareLabels = document.getElementById('compare-labels');
+        const discBadge = document.getElementById('discontinuity-badge');
+        const discText = document.getElementById('discontinuity-text');
+
+        function applyModeLayout() {
+            if (state.mode === 'theta') {
+                thetaRoot.visible = true;
+                slopeRoot.visible = false;
+                thetaRoot.position.set(0, 0, 0);
+                compareLabels.classList.add('hidden');
+            } else if (state.mode === 'slope') {
+                thetaRoot.visible = false;
+                slopeRoot.visible = true;
+                slopeRoot.position.set(0, 0, 0);
+                compareLabels.classList.add('hidden');
+            } else {
+                thetaRoot.visible = true;
+                slopeRoot.visible = true;
+                thetaRoot.position.set(-COMPARE_OFFSET_X, 0, 0);
+                slopeRoot.position.set(COMPARE_OFFSET_X, 0, 0);
+                compareLabels.classList.remove('hidden');
+            }
+        }
+
+        function updateTracersAndUI() {
+            const mx = state.r * Math.cos(state.theta);
+            const my = state.r * Math.sin(state.theta);
+            const zTheta = state.theta;
+            const rawSlope = Math.tan(state.theta);
+            const clampedSlope = Math.max(-state.clampZ, Math.min(state.clampZ, rawSlope));
+
+            // Theta Tracer
+            if (thetaTracer) {
+                const p = mathToThree(mx, my, zTheta);
+                const pb = mathToThree(mx, my, 0);
+                const po = mathToThree(0, 0, zTheta);
+                thetaTracer.position.copy(p);
+                thetaBase.position.copy(pb);
+                thetaDropLine.geometry.setFromPoints([pb, p]);
+                thetaRadialLine.geometry.setFromPoints([po, p]);
+            }
+
+            // Slope Tracer
+            if (slopeTracer) {
+                const p = mathToThree(mx, my, clampedSlope);
+                const pb = mathToThree(mx, my, 0);
+                const po = mathToThree(0, 0, clampedSlope);
+                slopeTracer.position.copy(p);
+                slopeBase.position.copy(pb);
+                slopeDropLine.geometry.setFromPoints([pb, p]);
+                slopeRadialLine.geometry.setFromPoints([po, p]);
+            }
+
+            // Readouts
+            const deg = (state.theta * 180 / Math.PI).toFixed(0);
+            document.getElementById('val-xy').textContent = `(${mx.toFixed(2)}, ${my.toFixed(2)})`;
+            document.getElementById('val-theta').textContent = `${state.theta.toFixed(2)} rad (${deg}°)`;
+            document.getElementById('val-z-theta').textContent = zTheta.toFixed(3);
+            document.getElementById('val-z-slope').textContent =
+                Math.abs(Math.cos(state.theta)) < 0.03 ? '±∞ (발산)' : rawSlope.toFixed(3);
+
+            document.getElementById('lbl-r').textContent = state.r.toFixed(2);
+            document.getElementById('lbl-theta').textContent = `${deg}°`;
+            document.getElementById('lbl-clamp').textContent = `±${state.clampZ.toFixed(1)}`;
+
+            // Discontinuity Badge
+            const nearNegX = Math.abs(Math.abs(state.theta) - Math.PI) < 0.22;
+            const nearYAxis = Math.abs(Math.cos(state.theta)) < 0.14;
+
+            if (nearNegX && state.mode !== 'slope') {
+                discText.innerHTML = '<b>음의 x축 (x &lt; 0, y = 0)</b>: <span class="font-mono">z = θ</span> 곡면이 2π 단차로 끊어집니다!';
+                discBadge.classList.remove('hidden');
+            } else if (nearYAxis && state.mode !== 'theta') {
+                discText.innerHTML = '<b>y축 근처 (x = 0)</b>: <span class="font-mono">z = y/x</span> 곡면이 ±∞로 수직 발산합니다!';
+                discBadge.classList.remove('hidden');
+            } else {
+                discBadge.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 6. Event Listeners
+        // ==========================================
+        const btnTheta = document.getElementById('btn-mode-theta');
+        const btnSlope = document.getElementById('btn-mode-slope');
+        const btnCompare = document.getElementById('btn-mode-compare');
+
+        function setMode(newMode) {
+            state.mode = newMode;
+            const inactiveClass = 'w-full py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between border-slate-700 bg-slate-900 text-slate-400 hover:text-white';
+            btnTheta.className = inactiveClass;
+            btnSlope.className = inactiveClass;
+            btnCompare.className = inactiveClass;
+
+            if (newMode === 'theta') {
+                btnTheta.className = 'w-full py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between border-sky-500/60 bg-sky-500/15 text-sky-200 shadow-sm';
+                camera.position.set(6.5, 5.2, 7.0);
+            } else if (newMode === 'slope') {
+                btnSlope.className = 'w-full py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between border-rose-500/60 bg-rose-500/15 text-rose-200 shadow-sm';
+                camera.position.set(6.5, 5.8, 7.2);
+            } else {
+                btnCompare.className = 'w-full py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between border-emerald-500/60 bg-emerald-500/15 text-emerald-200 shadow-sm';
+                camera.position.set(0, 7.2, 13.5);
+            }
+            controls.target.set(0, 0, 0);
+            applyModeLayout();
+            updateTracersAndUI();
+        }
+
+        btnTheta.addEventListener('click', () => setMode('theta'));
+        btnSlope.addEventListener('click', () => setMode('slope'));
+        btnCompare.addEventListener('click', () => setMode('compare'));
+
+        document.getElementById('slider-r').addEventListener('input', (e) => {
+            state.r = parseFloat(e.target.value);
+            updateTracersAndUI();
+        });
+
+        const sliderTheta = document.getElementById('slider-theta');
+        sliderTheta.addEventListener('input', (e) => {
+            state.theta = parseFloat(e.target.value);
+            updateTracersAndUI();
+        });
+
+        document.getElementById('slider-clamp').addEventListener('input', (e) => {
+            state.clampZ = parseFloat(e.target.value);
+            buildSlopeSurface();
+            updateTracersAndUI();
+        });
+
+        const btnContours = document.getElementById('btn-toggle-contours');
+        btnContours.addEventListener('click', () => {
+            state.showContours = !state.showContours;
+            btnContours.textContent = state.showContours ? '켜짐' : '꺼짐';
+            btnContours.className = state.showContours
+                ? 'px-3 py-1 rounded-lg text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/50 transition-colors'
+                : 'px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-400 border border-slate-700 transition-colors';
+            buildThetaSurface();
+            buildSlopeSurface();
+            updateTracersAndUI();
+        });
+
+        const btnAnimate = document.getElementById('btn-animate');
+        const txtAnimate = document.getElementById('txt-animate');
+        btnAnimate.addEventListener('click', () => {
+            state.animating = !state.animating;
+            txtAnimate.textContent = state.animating ? '⏸ 자동 회전 일시정지' : '▶ 자동 회전 (점 이동) 시작';
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // ==========================================
+        // 7. Render Loop & Init
+        // ==========================================
+        function animate() {
+            requestAnimationFrame(animate);
+            if (state.animating) {
+                state.theta += 0.015;
+                if (state.theta > 3.12) state.theta = -3.12;
+                sliderTheta.value = state.theta;
+                updateTracersAndUI();
+            }
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            buildThetaSurface();
+            buildSlopeSurface();
+            applyModeLayout();
+            updateTracersAndUI();
+            animate();
+        };
+    </script>
+</body>
+</html>
