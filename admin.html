@@ -144,9 +144,10 @@ $('del').onclick=async()=>{if(!await ask('확인',`'${$('title').value}'\n글을
  drop(oldKey);$('ed').hidden=true;dirty=false;say('삭제했어요. 블로그에는 몇 분 뒤 반영돼요.')})};
 $('addcat').onclick=()=>{const t=prompt('새 카테고리 이름');if(t)run(async()=>{await changeNav(m=>m.push({title:t,children:[]}));say('추가했어요.')})};
 $('close').onclick=()=>{const had=dirty;keep();cloudKeep();$('ed').hidden=true;dirty=false;if(had)say('임시 저장했어요. 다시 열면 이어서 쓸 수 있어요.')};
+const alone=(t,a,b)=>/(^|\n[ \t]*\n)[ \t]*$/.test(t.slice(0,a))&&/^[ \t]*(\n|$)/.test(t.slice(b)); /* 블로그처럼 혼자 있는 $$만 가운데 수식 */
 function render1(text){
 const math=[];
- const src=text.replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(all,code,block,line)=>code?code:'@@M'+(math.push([block||line,!!block])-1)+'@@');
+ const src=text.replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(all,code,block,line,at)=>code?code:'@@M'+(math.push([block||line,!!block&&alone(text,at,at+all.length)])-1)+'@@');
  const html=marked.parse(src).replace(/@@M(\d+)@@/g,(a,n)=>katex.renderToString(math[n][0],{displayMode:math[n][1],throwOnError:false,macros:{'\\sb':'_'}}));
  const box=document.createElement('div');box.innerHTML=DOMPurify.sanitize(html,{ADD_TAGS:['iframe']});
  box.querySelectorAll('iframe').forEach(f=>{if(!/^\/demos\/[\w-]+\.html$/.test(f.getAttribute('src')||''))return f.remove();
@@ -191,7 +192,7 @@ const SAFE=[['\\\\','\\cr '],['\\{','\\lbrace '],['\\}','\\rbrace '],['\\|','\\V
 const inlineSafe=t=>t.replace(/\\\\|\\[{}|!,:;]|[|<>*]/g,m=>(SAFE.find(x=>x[0]===m)||[0,m])[1]).replace(/(^|[^A-Za-z0-9])_/g,'$1\\sb ');
 const inlineBack=t=>SAFE.reduce((x,[a,b])=>x.split(b).join(a),t).replace(/\\sb ?/g,'_');
 function mathAt(text,a,b){const re=/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;let m;
- while(m=re.exec(text)){const end=m.index+m[0].length;if(m.index<=a&&b<=end&&!m[1])return {a:m.index,b:end,tex:m[2]||inlineBack(m[3]),block:!!m[2]}}}
+ while(m=re.exec(text)){const end=m.index+m[0].length;if(m.index<=a&&b<=end&&!m[1])return {a:m.index,b:end,tex:m[2]||inlineBack(m[3]),block:!!m[2]&&alone(text,m.index,end)}}}
 function loadMath(){return window.MathfieldElement?Promise.resolve():new Promise((yes,no)=>{const j=document.createElement('script');j.src='/assets/mathlive/mathlive.min.js';j.onload=yes;j.onerror=()=>{j.remove();no(Error('수식 편집기를 불러오지 못했어요.'))};document.head.append(j)})}
 async function openEq(){let t=live?active:$('body'),n=-1,b=null,text='',a=0,z=0;
  if(live&&t){n=[...$('view').children].indexOf(t);b=blocks[n]}
